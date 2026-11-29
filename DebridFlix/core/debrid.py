@@ -135,9 +135,12 @@ class Premiumize(Provider):
             raise ProviderError(_("Premiumize did not accept the NZB"))
         return reply["id"]
 
+    def transfers(self):
+        return self._call("GET", "/transfer/list").get("transfers") or []
+
     def transfer(self, transfer_id):
         """{status, progress, message, folder_id, file_id} of one transfer, or None when it is gone."""
-        for entry in self._call("GET", "/transfer/list").get("transfers") or []:
+        for entry in self.transfers():
             if entry.get("id") == transfer_id:
                 return entry
         return None

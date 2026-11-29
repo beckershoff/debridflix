@@ -33,8 +33,9 @@ GROUPS = (
      "Recommended: finds more releases, German ones too. Without it the free Torrentio search is used.", False,
      ("orion_user_key",), ()),
     ("usenet", "German releases (Usenet)",
-     "Recommended for German dubs: most are posted to Usenet, not to torrent sites. A Usenet indexer finds them and "
-     "Premiumize downloads them in a minute or two. Needs an indexer account.", False, ("nzb_url", "nzb_key"), ()),
+     "For German dubs: most are posted to Usenet, not to torrent sites. A Usenet indexer finds them; Premiumize "
+     "downloads them first (this can take hours), then they play at once. Needs an indexer account.", False,
+     ("nzb_url", "nzb_key"), ()),
     ("trakt", "Watchlist (Trakt)",
      "Optional: your Trakt watchlist as rows on the home screen.", False,
      ("trakt_client_id", "trakt_client_secret"), ("trakt",)),

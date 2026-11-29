@@ -94,8 +94,8 @@ class StreamsScreen(Screen, Async):
         for s in shown:
             on = s.cached_on(keys)
             maybe = s.maybe_on(keys)
-            if s.usenet:
-                badge, color = _("Usenet: ready in 1-2 min"), 0x6CB6FF
+            if s.usenet and not on:
+                badge, color = _("Usenet: download first"), 0x6CB6FF
             elif on:
                 badge, color = _("Cached: ") + " ".join(shorts[k] for k in on), 0x46D369
             elif maybe:
@@ -184,7 +184,7 @@ class StreamsScreen(Screen, Async):
     def playFailed(self, stream, error):
         if isinstance(error, Pending):  # Usenet: Premiumize is still downloading; ask again in a few seconds
             self.waiting = stream
-            self["status"].setText(_("%s   %d%%   (EXIT stops waiting; the download goes on)") % (error, int(error.progress * 100)))
+            self["status"].setText(_("%s   %d%%   (EXIT: the download goes on, the film plays at once later)") % (error, int(error.progress * 100)))
             self.waitTimer.start(4000, True)
             return
         self.waiting = None

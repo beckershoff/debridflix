@@ -55,7 +55,7 @@ def tv_strings():
         "cached": _("Cached: "),
         "maybe": _("Maybe: "),
         "not_cached": _("Not cached"),
-        "usenet": _("Usenet: ready in 1-2 min"),
+        "usenet": _("Usenet: download first"),
         "seeds": _("%s seeds"),
         "getting_link": _("Getting the link..."),
         "not_cached_play": _("Not cached on your services"),
@@ -221,7 +221,7 @@ class TvServer(object):
                         "audio": channels_label(s.channels) + (" " + s.audio_codec.upper() if s.audio_codec else ""),
                         "languages": " ".join(l.upper() for l in s.languages[:6]) or "-",
                         "codec": (s.video_codec or "").upper(), "seeds": s.seeds or 0, "source": s.source or "",
-                        "badge": "usenet" if s.usenet else "cached" if on else "maybe" if maybe else "none",
+                        "badge": "usenet" if s.usenet and not on else "cached" if on else "maybe" if maybe else "none",
                         "services": " ".join(shorts[k] for k in (on or maybe)), "name": s.name})
         hidden = app.last_hidden
         return {"source": app.stream_source().name, "total": len(streams), "cached": len([s for s in streams if s.cached_on(keys)]),

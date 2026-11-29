@@ -125,7 +125,12 @@ opens the plugin browser; DebridFlix is the first entry.
   + `pick_file`. Transfer id kept 30 days in the store, so a replay is instant. UI polls every 4 s (box timer, TV app
   `play` route answers `pending`). Usenet counts as playable: "cached only" keeps it, sorted with cached torrents, German
   first, instant before Usenet on equal language. Home pre-check searches the indexer only in the German step.
-  Written from Premiumize's API docs; not yet run against a real indexer/transfer (no indexer account yet).
+  Verified 2026-11-29 with the user's DrunkenSlug account: search works (newest first, so up to 4 pages of 100;
+  part posts / wrong-year mis-tags dropped), NZB upload accepted, but Premiumize's Usenet downloader was SLOW:
+  2.8 GB at 0% after 13 min, "ETA 3:10:06". So Usenet = "download first, play later": the badge says so, the
+  Pending text shows Premiumize's own ETA line, and finished transfers count as cached (`mark_usenet_downloaded`).
+  Usenet ids must survive the store (`COMPACT_FIELDS` has "id"): without it every cached result had id "" and
+  shared one remembered transfer.
 - Torrentio flags: TorrentGalaxy/EXT entries list 20+ flags = subtitle languages, so >4 flags are ignored
   (`MAX_AUDIO_FLAGS`); release-name tags still count. Torrentio has no German trackers: Interstellar = 5 German of 500,
   all too big for the box limits. German dubs really need Orion (user key).

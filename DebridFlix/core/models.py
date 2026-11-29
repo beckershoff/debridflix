@@ -93,7 +93,7 @@ class Stream(object):
         return [k for k in keys if k in self.cached and self.cached[k] is None]
 
 
-COMPACT_FIELDS = ("name", "hash", "size", "seeds", "quality", "video_codec", "channels", "audio_codec",
+COMPACT_FIELDS = ("id", "name", "hash", "size", "seeds", "quality", "video_codec", "channels", "audio_codec",
                   "languages", "source", "cached", "kind", "link")
 
 
@@ -111,7 +111,7 @@ def stream_from_dict(data):
     kw = dict((k, v) for k, v in data.items() if k in COMPACT_FIELDS)
     kw["cached"] = dict(kw.get("cached") or {})  # a fresh dict: find_streams fills it per search
     kw["languages"] = list(kw.get("languages") or [])
-    kw["id"] = (kw.get("hash") or "")[:8]
+    kw["id"] = kw.get("id") or (kw.get("hash") or "")[:8]  # Usenet ids come from the indexer's guid, not a hash
     kw["magnet"] = build_magnet(kw["hash"], kw.get("name") or "") if kw.get("hash") else ""
     return Stream(**kw)
 

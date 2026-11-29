@@ -524,8 +524,10 @@ class CoreTest(unittest.TestCase):
         shown = models.StreamFilter(True, audio_preference=["de", "en"]).apply(streams, ["premiumize"])
         self.assertEqual(shown[0].name, "Movie.2020.German.DL.1080p.BluRay.x264-GRP")
         self.assertTrue(shown[1].cached_on(["premiumize"]))
-        n = len(self.fake.calls); self.app.find_streams(dict(self.item, year="2020"))   # indexer answer cached
+        n = len(self.fake.calls); cached = self.app.find_streams(dict(self.item, year="2020"))   # indexer answer cached
         self.assertEqual(len([c for c in self.fake.calls[n:] if "idx.example" in c[1]]), 0)
+        self.assertEqual([x.id for x in cached if x.usenet], [x.id for x in nzb])   # ids survive the cache (one per release)
+        self.assertEqual(len(set(x.id for x in nzb)), 2)
         # play: the box fetches the NZB and uploads it to Premiumize, then follows the transfer
         german = shown[0]
         self.fake.on("GET", "idx.example/getnzb/1", b'<?xml version="1.0"?><nzb xmlns="http://www.newzbin.com/DTD/2003/nzb"></nzb>')
@@ -551,6 +553,30 @@ class CoreTest(unittest.TestCase):
         url, provider = self.app.play(german)
         self.assertEqual((url, provider.key), ("https://dl.premiumize.me/movie.mkv", "premiumize"))
         self.assertEqual(len([c for c in self.fake.calls if c[1].endswith("/transfer/create")]), 1)  # no second upload
+        again = [x for x in self.app.find_streams(dict(self.item, year="2020")) if x.usenet]   # downloaded: plays at once
+        self.assertEqual([x.cached.get("premiumize") for x in again], [True, None])
+
+    def test_usenet_pages_and_junk(self):
+        # newest first: the German release sits on page 3; part posts and mis-tagged titles are dropped
+        self.s.update({"nzb_url": "https://idx.example", "nzb_key": "K"})
+        def item(title, size=4e9):
+            return ('<item><title>%s</title><guid>%s</guid><enclosure url="https://idx.example/nzb/%s" length="%d"/></item>'
+                    % (title, title, abs(hash(title)), size))
+        pages = {0: [item("Movie.2014.1080p.WEB.x264-A%d" % i) for i in range(100)],
+                 100: [item('Movie - 2014 - German - [072/119] - "Movie.part068.rar"'), item("Other.Film.1987.German.DL.720p")]
+                      + [item("Movie.2014.720p.WEB.x264-B%d" % i) for i in range(98)],
+                 200: [item("Movie.2014.German.DL.1080p.BluRay.x264-GRP"), item("Movie.2014.German.DL.1080p.BluRay.x264-GRP")]}
+        def api(url, params, data, json_body):
+            body = "".join(pages[int(params.get("offset") or 0)])
+            return ('<?xml version="1.0"?><rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel>'
+                    '<newznab:response offset="%s" total="202"/>%s</channel></rss>' % (params.get("offset") or 0, body)).encode()
+        self.fake.on("GET", "idx.example/api", api)
+        found = self.app.usenet.streams("movie", imdb="tt1", year=2014)
+        names = [x.name for x in found]
+        self.assertEqual(names.count("Movie.2014.German.DL.1080p.BluRay.x264-GRP"), 1)   # page 3 reached, duplicate gone
+        self.assertFalse([n for n in names if "part068" in n or "Other.Film" in n])
+        self.assertEqual(len(found), 199)
+        self.assertEqual(sorted(int(c[2].get("offset") or 0) for c in self.fake.calls if "idx.example/api" in c[1]), [0, 100, 200])
 
     def test_usenet_errors_and_multipart(self):
         from DebridFlix.core.usenet import UsenetError

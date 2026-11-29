@@ -9,7 +9,9 @@ Reply: RSS with <item><title/><link/><guid/><enclosure url length/><newznab:attr
 errors as <error code="100" description="..."/>.
 """
 import hashlib
+import re
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 import xml.etree.ElementTree as ET
 
 from . import http
@@ -20,6 +22,16 @@ from .torrentio import _channels, _codec, _quality
 NS = "{http://www.newznab.com/DTD/2010/feeds/attributes/}"
 MOVIES, TV = "2000", "5000"  # Newznab categories
 TTL_NEW, TTL_OLD, TTL_EMPTY = 86400, 7 * 86400, 6 * 3600
+PAGE, MAX_PAGES = 100, 4  # indexers list the newest first: older German releases are often on page 2 or 3
+# single files of a post (quoted subjects, "[072/119] - "x.part068.rar""), not a whole release
+PART = re.compile(r"\[\d+/\d+\]|^\"|\.(part\d+\.rar|r\d\d|rar|par2|7z|zip|nzb|jpg|png|nfo|sfv|txt)\b", re.I)
+YEAR = re.compile(r"(?<!\d)(19\d\d|20\d\d)(?!\d)")
+
+
+def wrong_year(title, year):
+    """True when the release names only years far from the title's (indexers mis-tag IMDb ids now and then)."""
+    years = [int(y) for y in YEAR.findall(title)]
+    return bool(year and years) and all(abs(y - year) > 1 for y in years)
 
 
 class UsenetError(Exception):
@@ -30,7 +42,7 @@ def parse_item(item, source):
     title = (item.findtext("title") or "").strip()
     enclosure = item.find("enclosure")
     link = (enclosure.get("url") if enclosure is not None else "") or item.findtext("link") or ""
-    if not title or not link:
+    if not title or not link or PART.search(title):
         return None
     attrs = dict((a.get("name"), a.get("value")) for a in item.findall(NS + "attr"))
     try:
@@ -96,10 +108,10 @@ class Newznab(object):
         server = root.find("server")
         return (server.get("title") if server is not None else "") or self.host()
 
-    def streams(self, kind, imdb=None, tvdb=None, season=None, episode=None, ttl=TTL_NEW):
+    def streams(self, kind, imdb=None, tvdb=None, season=None, episode=None, ttl=TTL_NEW, year=None):
         if not imdb and not tvdb:
             return []
-        params = {"limit": 100, "extended": 1}
+        params = {"limit": PAGE, "extended": 1}
         if kind == "movie":
             params.update(t="movie", cat=MOVIES, imdbid=str(imdb).replace("tt", ""))
         else:
@@ -114,9 +126,32 @@ class Newznab(object):
             if age is not None and age <= (ttl if found else TTL_EMPTY):
                 return [stream_from_dict(d) for d in found]
         root = self._get(**params)
-        source = self.host()
-        out = [s for s in (parse_item(item, source) for item in root.iter("item")) if s]
-        self.log("usenet", params.get("t"), "%d results" % len(out))
+        items = list(root.iter("item"))
+        reply = root.find(".//" + NS + "response")
+        try:
+            total = int(reply.get("total")) if reply is not None else 0
+        except (TypeError, ValueError):
+            total = 0
+        offsets = list(range(PAGE, min(total, PAGE * MAX_PAGES), PAGE)) if len(items) >= PAGE else []
+        if offsets:
+            def page(offset):
+                try:
+                    return list(self._get(**dict(params, offset=offset)).iter("item"))
+                except UsenetError as err:  # a later page failing still leaves the first one
+                    self.log("usenet", "page", offset, str(err))
+                    return []
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                for found in pool.map(page, offsets):
+                    items += found
+        source, out, seen = self.host(), [], set()
+        for stream in (parse_item(item, source) for item in items):
+            if not stream or (kind == "movie" and wrong_year(stream.name, year)):
+                continue
+            ident = (stream.name.lower(), int(stream.size // 1e6))
+            if ident not in seen:  # the same post listed twice
+                seen.add(ident)
+                out.append(stream)
+        self.log("usenet", params.get("t"), "%d of %d results, %d pages" % (len(out), total or len(items), 1 + len(offsets)))
         if self.cache:
             self.cache.set(key, [stream_to_dict(s) for s in out])
         return out

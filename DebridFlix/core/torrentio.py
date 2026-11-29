@@ -28,8 +28,13 @@ class TorrentioError(Exception):
     pass
 
 
+SCREENER = re.compile(r"(?<![a-z0-9])(cam|hdcam|camrip|ts|hdts|telesync|tc|telecine|r5|dvdscr|screener|scr)(?![a-z0-9])", re.I)
+
+
 def _quality(text):
     t = text.lower()
+    if SCREENER.search(t):  # filmed in the cinema / pre-release copies: poor whatever the pixel count says
+        return "sd"
     for marks, value in ((("2160", "4k", "uhd"), "hd4k"), (("1440", "2k"), "hd2k"), (("1080",), "hd1080"),
                          (("720",), "hd720"), (("480", "576", "sd", "dvd", "cam", "scr"), "sd")):
         if any(m in t for m in marks):

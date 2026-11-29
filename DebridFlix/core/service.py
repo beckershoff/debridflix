@@ -251,12 +251,14 @@ class App(object):
             old = year.isdigit() and int(year) < time.localtime().tm_year - 1
             try:
                 found = self.usenet.streams(item["kind"], imdb=imdb, tvdb=item.get("tvdb"), season=season, episode=episode,
-                                            ttl=usenet_mod.TTL_OLD if old else usenet_mod.TTL_NEW)
+                                            ttl=usenet_mod.TTL_OLD if old else usenet_mod.TTL_NEW,
+                                            year=int(year) if year.isdigit() else None)
                 streams += [s for s in found if playable(s)]
             except Exception as err:  # the indexer being down must not hide the torrents
                 self.last_usenet_error = str(err)
                 self.log("usenet", str(err))
         self.last_hidden = hidden
+        self.mark_usenet_downloaded(streams)
         hashes = [s.hash for s in streams if s.hash]
         if source is self.orion and self.s.get("orion_fresh_lookup") and hashes:
             try:
@@ -357,12 +359,31 @@ class App(object):
             raise NotCached(_("Usenet releases need Premiumize"))
         return provider
 
+    def mark_usenet_downloaded(self, streams):
+        """Usenet releases already downloaded to the cloud (played or sent before) play at once: mark them cached."""
+        provider = next((p for p in self.providers() if p.usenet), None)
+        saved = [(s, self.store.get("usenet:%s:%s" % (provider.key, s.id), 30 * 86400)) for s in streams if s.usenet] if provider else []
+        saved = [(s, entry["id"]) for s, entry in saved if entry]
+        if not saved:
+            return
+        try:
+            transfers = dict((t.get("id"), t) for t in provider.transfers())
+        except ProviderError as err:
+            self.log("usenet", "transfer list", str(err))
+            return
+        for stream, transfer_id in saved:
+            status = (transfers.get(transfer_id) or {}).get("status")
+            if status in ("finished", "seeding"):
+                stream.cached[provider.key] = True
+
     def play_usenet(self, stream, season=None, episode=None):
         """First call: the box fetches the NZB from the indexer and hands it to Premiumize, which downloads it
         from its own Usenet servers (usually a minute or two). Later calls follow that transfer and return
         the HTTPS link once it is finished. The transfer id is remembered, so the same release plays at once
         next time (while the files are still in the Premiumize cloud)."""
         provider = self.usenet_provider()
+        if not stream.id:
+            raise ProviderError(_("This Usenet result has no id; search again"))
         key = "usenet:%s:%s" % (provider.key, stream.id)
         saved = self.store.get(key, 30 * 86400)
         entry = provider.transfer(saved["id"]) if saved else None
@@ -384,7 +405,9 @@ class App(object):
         if status == "error":
             self.store.set(key, None)
             raise ProviderError(_("%s: the Usenet download failed (%s)") % (provider.name, entry.get("message") or "?"))
-        raise Pending(_("%s is downloading the release from Usenet...") % provider.name, float(entry.get("progress") or 0))
+        # Premiumize's own line, e.g. "12% of 2779.70 MB. ETA is 0:41:06"
+        raise Pending("%s: %s" % (provider.name, entry.get("message")) if entry.get("message") else
+                      _("%s is downloading the release from Usenet...") % provider.name, float(entry.get("progress") or 0))
 
     def send(self, stream, provider_key):
         """Starts a cloud download on the chosen service."""

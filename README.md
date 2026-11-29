@@ -85,8 +85,9 @@ needs. Older apps can still fill in `trakt_client_secret`.
 German dubbed releases are rare on public torrent sites; most are posted to Usenet. With a
 Premiumize account and any Newznab Usenet indexer (for example a German one such as SceneNZBs),
 DebridFlix lists those releases too (blue "Usenet" badge). Press OK and Premiumize downloads the
-release from its own Usenet servers, usually within a minute or two, while the screen shows the
-progress; then it plays like any other stream. Enter the indexer's address and API key on the
+release from its own Usenet servers while the screen shows its progress and estimated time. This
+can take a long time (hours were measured for 3 GB), so you can leave the screen: the download
+goes on, and afterwards the release is marked cached and plays at once. Enter the indexer's address and API key on the
 phone page (step "German releases (Usenet)") or in Setup.
 
 ## Languages
