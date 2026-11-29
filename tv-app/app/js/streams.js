@@ -37,7 +37,8 @@ Streams.prototype.loaded = function (data) {
         cell(150, 170, s.size);
         cell(330, 250, s.audio);
         cell(590, 330, s.languages);
-        cell(930, 520, [s.codec, s.seeds ? fmt(T.seeds, s.seeds) : "", s.source].filter(function (x) { return x; }).join("   "), "grey");
+        cell(930, 520, [s.warning, s.codec, s.seeds ? fmt(T.seeds, s.seeds) : "", s.source].filter(function (x) { return x; }).join("   "),
+             s.warning ? "warn" : "grey");  // too much for this box/TV: shown, with the reason
         cell(1460, 310, s.badge === "usenet" ? T.usenet : s.badge === "cached" ? T.cached + s.services :
              s.badge === "maybe" ? T.maybe + s.services : T.not_cached, "badge-" + s.badge, true);
         el("span", "name", s.name, node);

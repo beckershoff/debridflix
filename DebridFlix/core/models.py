@@ -73,6 +73,7 @@ class Stream(object):
         self.cached = kw.get("cached", {})  # provider key -> True / False / None (unknown)
         self.kind = kw.get("kind", "torrent")  # "torrent" (magnet) or "usenet" (NZB from an indexer)
         self.link = kw.get("link", "")         # usenet: the indexer's NZB download address
+        self.warning = ""                      # "bitrate" / "resolution" / "AV1" / "Dolby Vision": too much for this box/TV
 
     @property
     def quality_label(self):
@@ -196,6 +197,7 @@ class StreamFilter(object):
         result.sort(key=lambda s: ((2 if s.cached_on(provider_keys) or s.usenet else 1 if s.maybe_on(provider_keys) else 0)
                                    - (2 if s.screener else 0),  # camera copies last, in any language
                                    -audio_score(s.languages, self.audio_preference) if self.audio_preference else 0,
+                                   not s.warning,  # in the same language, what this box plays smoothly first
                                    bool(s.cached_on(provider_keys)), s.rank, float(s.seeds or 0) > 0, float(s.size or 0)),
                     reverse=True)
         return result

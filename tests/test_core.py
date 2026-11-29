@@ -29,7 +29,8 @@ class CoreTest(unittest.TestCase):
         self.tmp = tempfile.mkdtemp()
         self.s = Settings(os.path.join(self.tmp, "cfg.json"))
         self.s.update({"cache_dir": self.tmp, "store_dir": os.path.join(self.tmp, "flash"), "tmdb_key": "t",
-                       "orion_app_key": "a", "orion_user_key": "u", "hide_unplayable": False})  # device limits have their own tests
+                       "orion_app_key": "a", "orion_user_key": "u", "hide_unplayable": False,
+                       "max_bitrate": "any"})  # device limits have their own tests
         self.fake = Fake(); self._orig = http.request; http.request = self.fake
         self.app = App(self.s)
         self.item = {"kind": "movie", "tmdb": 1, "imdb": "tt0063350", "title": "X"}
@@ -284,6 +285,14 @@ class CoreTest(unittest.TestCase):
         streams = self.app.find_streams(item)
         self.assertEqual([s.hash for s in streams], [H2, "d" * 40])
         self.assertEqual(self.app.last_hidden, {"resolution": 1, "AV1": 1})
+        # default: everything is listed, labelled with the reason, and smooth streams sort first
+        self.s.set("hide_unplayable", False)
+        streams = self.app.find_streams(dict(item))
+        self.assertEqual(dict((s.hash, s.warning) for s in streams),
+                         {H1: "resolution", H2: "", H3: "AV1", "d" * 40: ""})
+        self.assertEqual(self.app.last_hidden, {})
+        shown = models.StreamFilter(False).apply(streams, ["realdebrid"])
+        self.assertEqual([s.warning for s in shown][:2], ["", ""])
 
     def test_german_translation_complete(self):
         # every _("...") literal, setup label, choice label and hint has a German and a Dutch text with the same placeholders
@@ -577,6 +586,34 @@ class CoreTest(unittest.TestCase):
         self.assertFalse([n for n in names if "part068" in n or "Other.Film" in n])
         self.assertEqual(len(found), 199)
         self.assertEqual(sorted(int(c[2].get("offset") or 0) for c in self.fake.calls if "idx.example/api" in c[1]), [0, 100, 200])
+
+    def test_torznab_prowlarr_jackett(self):
+        from DebridFlix.core.torznab import parse_torznab_item
+        self.s.update({"pm_key": "p", "torznab_url": "192.168.1.5:9117/api/v2.0/indexers/all/results/torznab/api", "torznab_key": "J"})
+        H4 = "d" * 40
+        feed = ('<?xml version="1.0"?><rss xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel>'
+                '<item><title>Movie.2020.German.DL.1080p.BluRay.x264-GRP</title><jackettindexer>GermanTracker</jackettindexer>'
+                '<enclosure url="http://192.168.1.5:9117/dl/1.torrent" length="9000000000"/>'
+                '<torznab:attr name="infohash" value="%s"/><torznab:attr name="seeders" value="12"/></item>'
+                '<item><title>Movie.2020.1080p.WEB.x264</title><torznab:attr name="magneturl" value="magnet:?xt=urn:btih:%s&amp;dn=x"/></item>'
+                '<item><title>Movie.2020.720p.only.a.torrent.file</title><link>http://192.168.1.5:9117/dl/3.torrent</link></item>'
+                '</channel></rss>' % (H4, H1)).encode()
+        self.fake.on("GET", "192.168.1.5:9117", feed)
+        self.orion()
+        self.fake.on("POST", "/cache/check", lambda u, p, d, j: {"status": "success", "response": [h == H4 for h in d["items[]"]]})
+        streams = self.app.find_streams(dict(self.item, year="2020"))
+        call = [c for c in self.fake.calls if "9117" in c[1]][0]
+        self.assertEqual((call[1], call[2]["apikey"], call[2]["t"]), ("http://192.168.1.5:9117/api/v2.0/indexers/all/results/torznab/api", "J", "movie"))
+        german = [x for x in streams if x.hash == H4][0]
+        self.assertEqual((german.languages, german.seeds, german.source, german.cached["premiumize"]), (["de", "en"], 12, "GermanTracker", True))
+        self.assertEqual([x.hash for x in streams].count(H1), 1)        # already found by Orion: listed once
+        self.assertFalse([x for x in streams if "only.a.torrent" in x.name])  # no hash, no cache check: skipped
+        self.assertTrue(german.magnet.startswith("magnet:?xt=urn:btih:" + H4))
+        self.fake.routes = [r for r in self.fake.routes if "9117" not in r[1]]
+        self.fake.on("GET", "192.168.1.5:9117", http.ApiError("Network error: refused"))
+        self.s.update({"torznab_url": "192.168.1.5:9117/other/api"})
+        streams = self.app.find_streams(dict(self.item, year="2020"))  # Jackett off: the rest still listed
+        self.assertEqual(len(streams), 3); self.assertIn("refused", self.app.last_torznab_error)
 
     def test_usenet_errors_and_multipart(self):
         from DebridFlix.core.usenet import UsenetError

@@ -170,6 +170,12 @@ class UiSmoke(unittest.TestCase):
         self.assertIn("25%", streams["status"].text); self.assertTrue(streams.busy); self.assertIsNotNone(streams.waiting)
         streams.pollUsenet(); self.assertIn("50%", streams["status"].text)
         self.app.play = real_play; streams.waiting = None; streams.busy = False
+        # MENU: options - switch "too much for this box" between shown (default) and hidden
+        self.assertFalse(self.app.s.get("hide_unplayable"))
+        self.session.answers = [lambda k: k["list"][-1]]; streams["actions"]["menu"]()
+        self.assertEqual(Session.dialogs[-1][0], "ChoiceBox"); self.assertTrue(self.app.s.get("hide_unplayable"))
+        self.session.answers = [lambda k: k["list"][-1]]; streams["actions"]["menu"]()
+        self.assertFalse(self.app.s.get("hide_unplayable"))
         streams["actions"]["red"](); self.assertEqual(len(streams["list"].list), 2)
         streams["actions"]["green"](); self.assertEqual(len(streams["list"].list), 1); self.assertIn("4K", streams["key_green"].text)
         self.session.answers = [lambda k: k["list"][0]]; streams["actions"]["ok"]()  # 4K is not cached -> offer download

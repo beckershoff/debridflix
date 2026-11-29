@@ -14,6 +14,7 @@ from .orion import Orion
 from .torrentio import Torrentio
 from . import usenet as usenet_mod
 from .usenet import Newznab
+from .torznab import Torznab
 from .settings import Settings
 from .subtitles import Subtitles
 from .tmdb import Tmdb
@@ -43,6 +44,7 @@ class App(object):
         self.tmdb = Tmdb(self.s, self.cache)
         self.orion = Orion(self.s, self.log, self.store)
         self.usenet = Newznab(self.s, self.log, self.store)
+        self.torznab = Torznab(self.s, self.log, self.store)  # the user's own Prowlarr / Jackett
         self.torrentio = Torrentio(self.s, self.log)
         self.trakt = Trakt(self.s, self.log)
         self.subs = Subtitles(self.s, self.log)
@@ -52,6 +54,7 @@ class App(object):
         self.tv_server = None
         self.last_hidden = {}  # reason -> count, from the last find_streams()
         self.last_usenet_error = ""
+        self.last_torznab_error = ""
         self._posters_written = 0
         prune_dir(self.posters_dir(), POSTERS_MAX)
 
@@ -122,9 +125,11 @@ class App(object):
         return i18n.language()
 
     def device_limits(self):
+        """What this box/TV plays smoothly. Always the real limits: find_streams labels streams beyond them and
+        hides them only while "hide_unplayable" is on."""
         if self._detected is None:
             self._detected = detect()
-        return DeviceLimits.from_settings(self.s, self._detected)
+        return DeviceLimits.from_settings(self.s, self._detected, always=True)
 
     def stream_filter(self):
         return StreamFilter(bool(self.s.get("filter_cached_only")), self.s.get("filter_resolution"),
@@ -222,20 +227,26 @@ class App(object):
         provs = self.providers()
         keys = [p.key for p in provs]
         imdb = item.get("imdb")
-        if not imdb or (item["kind"] == "show" and "tvdb" not in item and usenet and self.usenet_ready()):
+        indexers = (usenet and self.usenet_ready()) or self.torznab.configured()  # these search series by TVDB id
+        if not imdb or (item["kind"] == "show" and "tvdb" not in item and indexers):
             full = self.tmdb.details(item["kind"], item["tmdb"])[0]
             imdb = imdb or full.get("imdb")
             item["imdb"] = imdb
             item["tvdb"] = full.get("tvdb")
         source = self.stream_source()
         limits = self.device_limits()
+        hide = bool(self.s.get("hide_unplayable"))
         hidden = {}
 
         def playable(stream):
+            """Labels streams that are too much for this box/TV; drops them only while hiding is switched on."""
             ok, reason = limits.allows(stream, item.get("runtime"), item["kind"] != "movie")
-            if not ok:
+            if ok:
+                return True
+            stream.warning = reason
+            if hide:
                 hidden[reason] = hidden.get(reason, 0) + 1
-            return ok
+            return not hide
 
         if source is self.orion:
             year = str(item.get("year") or "")
@@ -257,6 +268,19 @@ class App(object):
             except Exception as err:  # the indexer being down must not hide the torrents
                 self.last_usenet_error = str(err)
                 self.log("usenet", str(err))
+        self.last_torznab_error = ""
+        if self.torznab.configured():
+            year = str(item.get("year") or "")
+            old = year.isdigit() and int(year) < time.localtime().tm_year - 1
+            try:
+                found = self.torznab.streams(item["kind"], imdb=imdb, tvdb=item.get("tvdb"), season=season, episode=episode,
+                                             ttl=usenet_mod.TTL_OLD if old else usenet_mod.TTL_NEW,
+                                             year=int(year) if year.isdigit() else None)
+                known = set(s.hash for s in streams if s.hash)
+                streams += [s for s in found if s.hash not in known and playable(s)]  # same torrent: keep one
+            except Exception as err:  # Prowlarr / Jackett being off must not hide the other results
+                self.last_torznab_error = str(err)
+                self.log("torznab", str(err))
         self.last_hidden = hidden
         self.mark_usenet_downloaded(streams)
         hashes = [s.hash for s in streams if s.hash]

@@ -56,7 +56,7 @@ class StreamsScreen(Screen, Async):
         self["title"] = Label(title)
         self["status"] = Label(_("Searching for streams..."))
         self["empty"] = Label("")  # why the list is empty and which filter to change
-        self["hint"] = Label(_("OK Play    MENU Send to a service (download)    EXIT Back"))
+        self["hint"] = Label(_("OK Play    MENU Options (download, too-large streams)    EXIT Back"))
         for name, _color in KEY_COLORS:
             self["key_" + name] = Label("")
         self["list"] = StreamList()
@@ -109,7 +109,9 @@ class StreamsScreen(Screen, Async):
                             _text(150, 170, human_size(s.size)),
                             _text(330, 250, audio),
                             _text(590, 330, " ".join(l.upper() for l in s.languages[:6]) or "-"),
-                            _text(930, 520, extra, 0xAAAAAA, 1),
+                            # too much for this box/TV (shown, since hiding is off): say why, in orange
+                            _text(930, 520, (_("Too much for this box: %s") % _(s.warning) + ("   " + extra if extra else ""))
+                                  if s.warning else extra, 0xE5A00D if s.warning else 0xAAAAAA, 1),
                             _text(1460, 310, badge, color, align=RT_HALIGN_RIGHT),
                             _text(15, 1760, s.name, 0xAAAAAA, 1, 46, 30)])
         self["list"].setList(entries)
@@ -120,6 +122,7 @@ class StreamsScreen(Screen, Async):
             self.app.stream_source().name, len(shown), len(self.streams), cached_total) +
             (_("   |   %d hidden: too much for this box/TV (%s)") % (hidden, ", ".join(sorted(_(r) for r in self.app.last_hidden))) if hidden else "") +
             (_("   |   Usenet: %s") % self.app.last_usenet_error if self.app.last_usenet_error else "") +
+            (_("   |   Prowlarr/Jackett: %s") % self.app.last_torznab_error if self.app.last_torznab_error else "") +
             ("" if providers else _("   |   no debrid service configured")))
         self.updateKeys()
 
@@ -200,9 +203,28 @@ class StreamsScreen(Screen, Async):
             self.showError(error)
 
     def keySend(self):
-        stream = self.currentStream()
-        if stream and not self.busy:
-            self.askSend(stream, _("Download this torrent on:"))
+        """MENU: download the selected stream to a service, or show / hide streams too much for this box."""
+        if self.busy:
+            return
+        hiding = bool(self.app.s.get("hide_unplayable"))
+        choices = [(_("Show streams that are too much for this box") if hiding else
+                    _("Hide streams that are too much for this box"), "toggle")]
+        if self.currentStream():
+            choices.insert(0, (_("Download this torrent on a service"), "send"))
+        self.session.openWithCallback(self.menuChosen, ChoiceBox, title=_("Options"), list=choices)
+
+    def menuChosen(self, choice):
+        if not choice:
+            return
+        if choice[1] == "send":
+            stream = self.currentStream()
+            if stream:
+                self.askSend(stream, _("Download this torrent on:"))
+            return
+        self.app.s.set("hide_unplayable", not self.app.s.get("hide_unplayable"))
+        self["list"].setList([])
+        self["status"].setText(_("Searching for streams..."))
+        self.search()  # limits apply during the search; Orion / indexer answers come from the cache
 
     def askSend(self, stream, title):
         choices = [(p.name, p.key) for p in self.app.providers()]

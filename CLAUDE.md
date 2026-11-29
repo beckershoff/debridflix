@@ -49,6 +49,7 @@ opens the plugin browser; DebridFlix is the first entry.
                            resolve() raises NotReady if not downloaded (torrent stays queued)
         tmdb.py trakt.py subtitles.py   catalogue, watchlist+history, OpenSubtitles + SRT parser
         usenet.py          Newznab indexer search (German dubs live on Usenet, not public torrents)
+        torznab.py         Prowlarr / Jackett (Torznab) torrent search, built on usenet.Newznab
         service.py         App facade used by the UI (rows, find_streams, play, send, posters)
         qr.py              pure-Python QR encoder (byte mode, level L, v1-5) + PNG writer
         pairing.py         PairingServer: http.server page on port 8765 behind a random token
@@ -115,7 +116,14 @@ opens the plugin browser; DebridFlix is the first entry.
   /home/root/.cache/debridflix on flash, else cache_dir) holds Orion findings, compact (~200 B/stream), capped 5 MB.
   Oldest files go first (`cache.prune_dir`, at start + every 50 writes). Orion lifetimes: 7 days for titles older than
   last year, 1 day for newer, 6 h for "nothing found" (`orion.TTL_*`).
-- `hide_unplayable` (device limits) is off by default; on for the user's sf8008 (Wi-Fi, Full HD TV).
+- Device limits are always computed (`DeviceLimits.from_settings(always=True)`): streams beyond them get
+  `Stream.warning` (orange "Too much for this box: bitrate" in the list, sorted after smooth ones in the same language)
+  and are only dropped while `hide_unplayable` is on. Default off, also on the user's sf8008 (user's wish 2026-11-29);
+  stream list MENU > Options switches it.
+- Torznab (`core/torznab.py`, `torznab_url` + `torznab_key`): the user's own Prowlarr / Jackett, results are torrents
+  (hash from infohash / magneturl attrs; .torrent-only items skipped), deduped against Orion/Torrentio by hash. All 28
+  German-language indexers in Prowlarr's list are private (checked 2026-11-29), public ones duplicate Orion/Torrentio,
+  so nothing is enabled by default; it needs Prowlarr/Jackett running on a PC/NAS.
 - Trakt rows only while `Trakt.usable()`: linked and not refused (401/403 sets `broken`). A failing watchlist row is
   removed on the box and in the TV app (`row` route answers `hide: true`), never shown as an error.
 - Orion phone login (`Orion.auth_start/auth_poll`, phone page "Link Orion", Setup > YELLOW): `mode=user action=authenticate`

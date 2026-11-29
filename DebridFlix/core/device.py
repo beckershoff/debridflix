@@ -62,8 +62,9 @@ class DeviceLimits(object):
         self.dv = dv
 
     @classmethod
-    def from_settings(cls, settings, detected=None):
-        if not settings.get("hide_unplayable"):
+    def from_settings(cls, settings, detected=None, always=False):
+        """always=True: the real limits even while hiding is off (the stream list then only labels such streams)."""
+        if not settings.get("hide_unplayable") and not always:
             return cls()
         detected = detected if detected is not None else detect()
         quality = settings.get("max_resolution") or "auto"

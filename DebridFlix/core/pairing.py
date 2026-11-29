@@ -36,6 +36,9 @@ GROUPS = (
      "For German dubs: most are posted to Usenet, not to torrent sites. A Usenet indexer finds them; Premiumize "
      "downloads them first (this can take hours), then they play at once. Needs an indexer account.", False,
      ("nzb_url", "nzb_key"), ()),
+    ("torznab", "More torrent sources (Prowlarr / Jackett)",
+     "Optional: your own Prowlarr or Jackett on a PC or NAS, for example with a German tracker you are a member of. "
+     "Public trackers are already searched through Orion / Torrentio.", False, ("torznab_url", "torznab_key"), ()),
     ("trakt", "Watchlist (Trakt)",
      "Optional: your Trakt watchlist as rows on the home screen.", False,
      ("trakt_client_id", "trakt_client_secret"), ("trakt",)),
@@ -64,6 +67,8 @@ HELP = {
                         "Create an app (any name, redirect URI urn:ietf:wg:oauth:2.0:oob), copy its Client ID, "
                         "save, then tap \"Link Trakt\"."),
     "os_api_key": ("https://www.opensubtitles.com/consumers", "Create a consumer and copy its API key."),
+    "torznab_url": ("", "Jackett: Copy Torznab Feed of \"All\" (port 9117). Prowlarr: the indexer's Torznab address (port 9696)."),
+    "torznab_key": ("", "Shown at the top of Jackett, or in Prowlarr under Settings > General."),
     "nzb_url": ("", "The web address of any Newznab indexer, e.g. a German one such as SceneNZBs."),
     "nzb_key": ("", "Shown on your profile page at the indexer as \"API key\"."),
 }
@@ -253,6 +258,8 @@ class PairingServer(object):
             if not app.usenet.configured():
                 return "optional", ""
             return ("done", app.usenet.host()) if any(p.usenet for p in app.providers()) else ("action", _("needs Premiumize"))
+        if gid == "torznab":
+            return ("done", app.torznab.host()) if app.torznab.configured() else ("optional", "")
         if gid == "subtitles":
             return ("done", "") if s.get("os_api_key") else ("optional", _("free backup source in use"))
         return "done", ""
@@ -320,6 +327,8 @@ class PairingServer(object):
             attempt(app.orion.account, lambda info: _("Orion: OK - %s") % info)
         elif gid == "usenet" and app.usenet.configured():
             attempt(app.usenet.check, lambda info: _("Usenet indexer: OK - %s") % info)
+        elif gid == "torznab" and app.torznab.configured():
+            attempt(app.torznab.check, lambda info: _("Prowlarr/Jackett: OK - %s") % info)
         elif gid == "trakt" and app.trakt.configured():
             attempt(app.trakt.account, lambda info: _("Trakt: OK - %s") % info)
         return out

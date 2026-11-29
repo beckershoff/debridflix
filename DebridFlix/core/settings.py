@@ -27,6 +27,9 @@ DEFAULTS = {
     # Usenet (German dubs): a Newznab indexer finds the NZB, Premiumize downloads it (core/usenet.py)
     "nzb_url": "",
     "nzb_key": "",
+    # more torrent sources: the user's own Prowlarr or Jackett (Torznab address + API key), core/torznab.py
+    "torznab_url": "",
+    "torznab_key": "",
     # debrid services
     "pm_key": "",
     "rd_token": "", "rd_refresh": "", "rd_client_id": "", "rd_client_secret": "", "rd_expires": 0,
@@ -83,6 +86,8 @@ SETUP_FIELDS = [
     ("Orion fresh cache lookup (uses quota)", "orion_fresh_lookup", "bool", None),
     ("Usenet indexer address (Newznab)", "nzb_url", "text", None),
     ("Usenet indexer API key", "nzb_key", "text", None),
+    ("Prowlarr / Jackett Torznab address", "torznab_url", "text", None),
+    ("Prowlarr / Jackett API key", "torznab_key", "text", None),
     ("Hide streams this box/TV cannot play well", "hide_unplayable", "bool", None),
     ("Samsung TV app server (port 8766)", "tv_server", "bool", None),
     ("Max resolution (auto = what the TV accepts)", "max_resolution", "choice", ["auto", "hd4k", "hd1080", "hd720", "any"]),

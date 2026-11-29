@@ -70,6 +70,8 @@ def parse_item(item, source):
 
 class Newznab(object):
     name = "Usenet"
+    URL, KEY = "nzb_url", "nzb_key"   # settings
+    SCHEME = "https://"               # when the address is typed without one (indexers are public websites)
 
     def __init__(self, settings, log=None, cache=None):
         self.s = settings
@@ -77,19 +79,22 @@ class Newznab(object):
         self.cache = cache
 
     def configured(self):
-        return bool(self.s.get("nzb_url") and self.s.get("nzb_key"))
+        return bool(self.s.get(self.URL) and self.s.get(self.KEY))
+
+    def parse(self, item, source):
+        return parse_item(item, source)
 
     def base(self):
-        url = str(self.s.get("nzb_url") or "").strip().rstrip("/")
+        url = str(self.s.get(self.URL) or "").strip().rstrip("/")
         if url and "://" not in url:
-            url = "https://" + url
+            url = self.SCHEME + url
         return url[:-4] if url.endswith("/api") else url
 
     def host(self):
         return urllib.parse.urlsplit(self.base()).netloc or "Usenet"
 
     def _get(self, **params):
-        params["apikey"] = self.s.get("nzb_key")
+        params["apikey"] = self.s.get(self.KEY)
         try:
             content = http.request("GET", self.base() + "/api", params=params, raw=True, timeout=30)
         except http.ApiError as err:
@@ -120,7 +125,7 @@ class Newznab(object):
                 params["tvdbid"] = tvdb
             if imdb:
                 params["imdbid"] = str(imdb).replace("tt", "")
-        key = "nzb:%s:%s" % (self.base(), sorted(params.items()))
+        key = "%s:%s:%s" % (self.URL, self.base(), sorted(params.items()))
         if self.cache:
             age, found = self.cache.entry(key)
             if age is not None and age <= (ttl if found else TTL_EMPTY):
@@ -138,20 +143,20 @@ class Newznab(object):
                 try:
                     return list(self._get(**dict(params, offset=offset)).iter("item"))
                 except UsenetError as err:  # a later page failing still leaves the first one
-                    self.log("usenet", "page", offset, str(err))
+                    self.log(self.name, "page", offset, str(err))
                     return []
             with ThreadPoolExecutor(max_workers=3) as pool:
                 for found in pool.map(page, offsets):
                     items += found
         source, out, seen = self.host(), [], set()
-        for stream in (parse_item(item, source) for item in items):
+        for stream in (self.parse(item, source) for item in items):
             if not stream or (kind == "movie" and wrong_year(stream.name, year)):
                 continue
-            ident = (stream.name.lower(), int(stream.size // 1e6))
+            ident = stream.hash or (stream.name.lower(), int(stream.size // 1e6))
             if ident not in seen:  # the same post listed twice
                 seen.add(ident)
                 out.append(stream)
-        self.log("usenet", params.get("t"), "%d of %d results, %d pages" % (len(out), total or len(items), 1 + len(offsets)))
+        self.log(self.name, params.get("t"), "%d of %d results, %d pages" % (len(out), total or len(items), 1 + len(offsets)))
         if self.cache:
             self.cache.set(key, [stream_to_dict(s) for s in out])
         return out

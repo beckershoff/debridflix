@@ -222,7 +222,8 @@ class TvServer(object):
                         "languages": " ".join(l.upper() for l in s.languages[:6]) or "-",
                         "codec": (s.video_codec or "").upper(), "seeds": s.seeds or 0, "source": s.source or "",
                         "badge": "usenet" if s.usenet and not on else "cached" if on else "maybe" if maybe else "none",
-                        "services": " ".join(shorts[k] for k in (on or maybe)), "name": s.name})
+                        "services": " ".join(shorts[k] for k in (on or maybe)), "name": s.name,
+                        "warning": _("Too much for this box: %s") % _(s.warning) if s.warning else ""})
         hidden = app.last_hidden
         return {"source": app.stream_source().name, "total": len(streams), "cached": len([s for s in streams if s.cached_on(keys)]),
                 "streams": out, "hidden": sum(hidden.values()), "hidden_reasons": sorted(_(r) for r in hidden),

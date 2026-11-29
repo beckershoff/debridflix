@@ -90,6 +90,19 @@ can take a long time (hours were measured for 3 GB), so you can leave the screen
 goes on, and afterwards the release is marked cached and plays at once. Enter the indexer's address and API key on the
 phone page (step "German releases (Usenet)") or in Setup.
 
+## More torrent sources: Prowlarr / Jackett
+
+If you run [Prowlarr](https://wiki.servarr.com/prowlarr) or [Jackett](https://github.com/Jackett/Jackett) on a PC or
+NAS, DebridFlix can search it too (Torznab address + API key, phone page step "More torrent sources"). Useful with a
+tracker you are a member of, for example a German one; public trackers are already covered by Orion / Torrentio.
+
+## Streams that are too much for the box
+
+DebridFlix knows what the box and TV play smoothly: the TV's highest resolution (HDMI), the chip's video decoders
+(no AV1 or Dolby-Vision-only on HiSilicon boxes) and an estimated bitrate against *Max bitrate* (size / runtime;
+15 Mbit/s suits a box on Wi-Fi). Such streams are listed with an orange note and the reason; MENU > Options in the
+stream list hides them instead.
+
 ## Languages
 
 Everything DebridFlix shows, including the phone setup page and the plugin's entry in the plugin

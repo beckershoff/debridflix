@@ -77,3 +77,4 @@ body.playing #subtitle { display: block; }
          border: 2px solid #e50914; padding: 30px; font-size: 32px; text-align: center; white-space: pre-line; display: none; }
 .streams-empty { position: absolute; left: 160px; top: 330px; width: 1600px; font-size: 34px; line-height: 1.5;
                  text-align: center; white-space: pre-line; color: #fff; }
+.stream .warn { color: #e5a00d; }
