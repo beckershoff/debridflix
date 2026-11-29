@@ -145,6 +145,11 @@ opens the plugin browser; DebridFlix is the first entry.
   part posts / wrong-year mis-tags dropped), NZB upload accepted, but Premiumize's Usenet downloader was SLOW:
   2.8 GB at 0% after 13 min, "ETA 3:10:06". So Usenet = "download first, play later": the badge says so, the
   Pending text shows Premiumize's own ETA line, and finished transfers count as cached (`mark_usenet_downloaded`).
+  Direct NNTP (2026-11-29): usenet.premiumize.me:563 SSL, login = Premiumize customer_id + API key (accepted). But
+  BODY/STAT for DrunkenSlug releases (Spider-Man 2026, Interstellar German) answered "430 no such article" after ~70 s
+  or timed out after 100 s: Premiumize's Usenet backend lacks / cannot fetch them (also why its transfer sat at 0%).
+  So streaming DrunkenSlug NZBs needs another Usenet provider (or Easynews / TorBox); German scene posts are RAR
+  volumes with obfuscated names (+ par2), e.g. "WHRMMTQza....part1.rar".
   Usenet ids must survive the store (`COMPACT_FIELDS` has "id"): without it every cached result had id "" and
   shared one remembered transfer.
 - Torrentio flags: TorrentGalaxy/EXT entries list 20+ flags = subtitle languages, so >4 flags are ignored
