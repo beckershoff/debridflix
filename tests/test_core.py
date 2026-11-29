@@ -484,6 +484,24 @@ class CoreTest(unittest.TestCase):
             self.app.watchlist_items("movie")
         self.assertNotIn("My watchlist - Movies", titles())            # refused: hidden from now on
 
+    def test_empty_list_explains_filters(self):
+        self.s.update({"pm_key": "p", "filter_cached_only": True, "filter_language": "fr"})
+        self.orion()
+        self.fake.on("POST", "/cache/check", {"status": "success", "response": [True, False, False]})
+        streams = self.app.find_streams(dict(self.item))
+        shown = self.app.stream_filter().apply(streams, self.app.provider_keys())
+        self.assertEqual(shown, [])
+        hint = self.app.empty_hint(len(streams), len(shown))
+        self.assertIn("None of the 3 streams found match your filters (Cached only: ON, Language: FR).", hint)
+        self.assertIn("coloured buttons", hint)
+        self.assertEqual(self.app.empty_hint(3, 1), "")                      # something shown: no hint
+        self.app.last_hidden = {"bitrate": 4}
+        self.assertIn("4 streams were hidden as too much for this box/TV", self.app.empty_hint(0, 0))
+        self.app.last_hidden = {}
+        self.s.update({"orion_user_key": ""})                                # nothing found, Torrentio only
+        hint = self.app.empty_hint(0, 0)
+        self.assertIn("Nothing was found for this title.", hint); self.assertIn("Orion user key", hint)
+
     def test_hide_unplayable_is_opt_in(self):
         from DebridFlix.core.settings import DEFAULTS
         self.assertFalse(DEFAULTS["hide_unplayable"])

@@ -274,4 +274,12 @@ NL = {
     "Scan the code with your phone's camera (same Wi-Fi as this box). The page guides you step by step; this list updates as you go.": "Scan de code met de camera van je telefoon (zelfde wifi als de box). De pagina leidt je stap voor stap; deze lijst toont de voortgang.",
     "Real-Debrid API token": "Real-Debrid-API-token",
     "AllDebrid API key": "AllDebrid-API-sleutel",
+    "None of the %d streams found match your filters (%s).": "Geen van de %d gevonden streams past bij je filters (%s).",
+    "Change or switch off the filters with the coloured buttons.": "Wijzig de filters of zet ze uit met de gekleurde knoppen.",
+    "The filters are set in the stream list on the box (coloured buttons).": "De filters stel je in de streamlijst op de box in (gekleurde knoppen).",
+    "None of the %d streams found can be shown.": "Geen van de %d gevonden streams kan worden getoond.",
+    "%d streams were hidden as too much for this box/TV. Setup: \"Hide streams this box/TV cannot play well\" = no shows them.": "%d streams zijn verborgen omdat ze te zwaar zijn voor deze ontvanger/tv. Instellingen: \"Streams verbergen die ontvanger/tv niet goed afspelen\" = nee toont ze.",
+    "Nothing was found for this title.": "Voor deze titel is niets gevonden.",
+    "Only the free Torrentio search was used. An Orion user key (Setup) searches much more.": "Alleen de gratis Torrentio-zoekfunctie is gebruikt. Met een Orion-gebruikerssleutel (Instellingen) vind je veel meer.",
+    "   (nothing here - YELLOW changes the filter)": "   (niets gevonden - GEEL wijzigt het filter)",
 }

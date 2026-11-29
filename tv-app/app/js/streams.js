@@ -1,5 +1,5 @@
 /* Stream list, like DebridFlix/ui/streams.py. Searching, cache checks, filtering and sorting
-   (cached first, English audio before German, quality) all happen on the box. */
+   (cached first, preferred audio language, quality) all happen on the box. */
 function Streams(item, season, episode, title) {
     var self = this;
     this.item = item;
@@ -22,6 +22,9 @@ Streams.prototype.loaded = function (data) {
     var status = fmt(T.streams_status, data.source, data.streams.length, data.total, data.cached);
     if (data.hidden) { status += fmt(T.hidden, data.hidden, data.hidden_reasons.join(", ")); }
     setText(this.status, status);
+    if (!this.empty) { this.empty = el("div", "streams-empty", "", this.node); }
+    setText(this.empty, data.empty_hint || "");  // why nothing is listed and which filter to change
+    this.empty.style.display = data.empty_hint ? "block" : "none";
     this.list.set(data.streams, function (s, node) {
         node.className += " stream";
         var cell = function (left, width, text, cls, right) {

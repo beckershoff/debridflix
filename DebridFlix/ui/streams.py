@@ -9,7 +9,7 @@ from Screens.ChoiceBox import ChoiceBox
 from Screens.Screen import Screen
 
 from ..core.debrid import NotReady
-from ..core.models import AUDIO_CHOICES, QUALITY_LABEL, RESOLUTION_CHOICES, channels_label, human_size
+from ..core.models import AUDIO_CHOICES, RESOLUTION_CHOICES, channels_label, human_size
 from ..core.service import NotCached
 from .common import BG, GREY, Async, label, scale, screen
 from ..core.i18n import _
@@ -25,6 +25,7 @@ def _skin():
     for index, (name, color) in enumerate(KEY_COLORS):
         body += ('<widget name="key_%s" position="%d,985" size="430,50" font="Regular;26" halign="center" valign="center" '
                  'foregroundColor="#00ffffff" backgroundColor="%s"/>\n') % (name, 60 + index * 457, color)
+    body += label("empty", 160, 330, 1600, 400, 34, extra='halign="center" valign="center"')
     body += label("hint", 60, 1040, 1800, 34, 22, GREY, 'halign="center"')
     return screen("DebridFlixStreams", body)
 
@@ -54,6 +55,7 @@ class StreamsScreen(Screen, Async):
         self.busy = False
         self["title"] = Label(title)
         self["status"] = Label(_("Searching for streams..."))
+        self["empty"] = Label("")  # why the list is empty and which filter to change
         self["hint"] = Label(_("OK Play    MENU Send to a service (download)    EXIT Back"))
         for name, _color in KEY_COLORS:
             self["key_" + name] = Label("")
@@ -74,6 +76,7 @@ class StreamsScreen(Screen, Async):
     def searchFailed(self, error):
         self.streams = []
         self["status"].setText(str(error))
+        self["empty"].setText("")
 
     # --- list -----------------------------------------------------------
     def rebuild(self):
@@ -104,6 +107,7 @@ class StreamsScreen(Screen, Async):
                             _text(1460, 310, badge, color, align=RT_HALIGN_RIGHT),
                             _text(15, 1760, s.name, 0xAAAAAA, 1, 46, 30)])
         self["list"].setList(entries)
+        self["empty"].setText(self.app.empty_hint(len(self.streams), len(shown)))
         cached_total = len([s for s in self.streams if s.cached_on(keys)])
         hidden = sum(self.app.last_hidden.values())
         self["status"].setText(_("%s: %d of %d streams shown   |   %d cached on your services") % (
@@ -113,11 +117,8 @@ class StreamsScreen(Screen, Async):
         self.updateKeys()
 
     def updateKeys(self):
-        s = self.app.s
-        self["key_red"].setText(_("Cached only: %s") % (_("ON") if s.get("filter_cached_only") else _("off")))
-        self["key_green"].setText(_("Resolution: %s") % QUALITY_LABEL.get(s.get("filter_resolution"), _("Any")))
-        self["key_yellow"].setText(_("Audio: %s") % (_("Any") if s.get("filter_audio") == "any" else s.get("filter_audio") + "+"))
-        self["key_blue"].setText(_("Language: %s") % (_("Any") if s.get("filter_language") == "any" else str(s.get("filter_language")).upper()))
+        for name, (_key, text, _active) in zip(("red", "green", "yellow", "blue"), self.app.filter_labels()):
+            self["key_" + name].setText(text)
 
     def cycle(self, key, choices):
         current = self.app.s.get(key)

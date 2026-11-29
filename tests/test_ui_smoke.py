@@ -151,6 +151,12 @@ class UiSmoke(unittest.TestCase):
         streams = self.session.stack[-1]
         self.assertEqual(streams["title"].text, "Show S01E02"); self.assertEqual(len(streams["list"].list), 1)
         self.assertIn("Cached only: ON", streams["key_red"].text)
+        self.assertEqual(streams["empty"].text, "")
+        self.app.s.set("filter_language", "fr"); streams.rebuild()   # nothing left: the screen says which filter to change
+        self.assertEqual(streams["list"].list, [])
+        self.assertIn("match your filters", streams["empty"].text); self.assertIn("Language: FR", streams["empty"].text)
+        self.app.s.set("filter_language", "any"); streams.rebuild()
+        self.assertEqual(streams["empty"].text, "")
         streams["actions"]["red"](); self.assertEqual(len(streams["list"].list), 2)
         streams["actions"]["green"](); self.assertEqual(len(streams["list"].list), 1); self.assertIn("4K", streams["key_green"].text)
         self.session.answers = [lambda k: k["list"][0]]; streams["actions"]["ok"]()  # 4K is not cached -> offer download

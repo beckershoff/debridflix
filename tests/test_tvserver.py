@@ -98,6 +98,12 @@ class TvServerTest(unittest.TestCase):
         first, second = res["streams"]
         self.assertEqual((first["quality"], first["size"], first["badge"], first["services"]), ("1080p", "1.9 GB", "cached", "PM"))
         self.assertEqual((second["languages"], second["badge"]), ("DE", "none"))  # GERMAN tag, not cached: listed after
+        self.assertEqual(res["empty_hint"], "")
+        self.s.set("filter_language", "fr")   # nothing in French: the TV says which filter and where to change it
+        _s, _h, res = self.get("api/streams?kind=movie&tmdb=1&imdb=tt1&title=Movie%201&runtime=100")
+        self.assertEqual(res["streams"], [])
+        self.assertIn("Language: FR", res["empty_hint"]); self.assertIn("stream list on the box", res["empty_hint"])
+        self.s.set("filter_language", "any")
         _s, _h, played = self.get("api/play?id=" + first["id"])
         self.assertEqual(played["provider"], "Premiumize")
         self.assertTrue(played["video"].startswith("v/"))

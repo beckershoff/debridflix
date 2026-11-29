@@ -224,7 +224,8 @@ class TvServer(object):
                         "services": " ".join(shorts[k] for k in (on or maybe)), "name": s.name})
         hidden = app.last_hidden
         return {"source": app.stream_source().name, "total": len(streams), "cached": len([s for s in streams if s.cached_on(keys)]),
-                "streams": out, "hidden": sum(hidden.values()), "hidden_reasons": sorted(_(r) for r in hidden)}
+                "streams": out, "hidden": sum(hidden.values()), "hidden_reasons": sorted(_(r) for r in hidden),
+                "empty_hint": app.empty_hint(len(streams), len(out), on_box=False)}
 
     def play(self, stream_id):
         entry = self.streams.get(stream_id)

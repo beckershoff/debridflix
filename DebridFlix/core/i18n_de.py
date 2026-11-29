@@ -273,4 +273,12 @@ DE = {
     "Scan the code with your phone's camera (same Wi-Fi as this box). The page guides you step by step; this list updates as you go.": "Den Code mit der Handykamera scannen (gleiches WLAN wie die Box). Die Seite führt Schritt für Schritt durch die Einrichtung; diese Liste zeigt den Stand.",
     "Real-Debrid API token": "Real-Debrid-API-Token",
     "AllDebrid API key": "AllDebrid-API-Schlüssel",
+    "None of the %d streams found match your filters (%s).": "Keiner der %d gefundenen Streams passt zu deinen Filtern (%s).",
+    "Change or switch off the filters with the coloured buttons.": "Ändere die Filter mit den Farbtasten oder schalte sie aus.",
+    "The filters are set in the stream list on the box (coloured buttons).": "Die Filter stellst du in der Streamliste auf der Box ein (Farbtasten).",
+    "None of the %d streams found can be shown.": "Keiner der %d gefundenen Streams kann angezeigt werden.",
+    "%d streams were hidden as too much for this box/TV. Setup: \"Hide streams this box/TV cannot play well\" = no shows them.": "%d Streams wurden ausgeblendet, weil sie zu viel für diese Box/diesen TV sind. Einstellungen: „Streams ausblenden, die Box/TV nicht gut abspielen“ = Nein zeigt sie.",
+    "Nothing was found for this title.": "Für diesen Titel wurde nichts gefunden.",
+    "Only the free Torrentio search was used. An Orion user key (Setup) searches much more.": "Es wurde nur die kostenlose Torrentio-Suche genutzt. Mit einem Orion-Benutzerschlüssel (Einstellungen) wird viel mehr gefunden.",
+    "   (nothing here - YELLOW changes the filter)": "   (nichts gefunden - GELB ändert den Filter)",
 }

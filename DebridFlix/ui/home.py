@@ -153,7 +153,8 @@ class HomeScreen(Screen, Async):
                 elif row["error"]:
                     text += "   - " + row["error"]
                 elif not row["items"]:
-                    text += _("   (nothing here)")
+                    # with "cached only" the filter is the likely reason: say how to change it
+                    text += _("   (nothing here - YELLOW changes the filter)") if self.app.browse_cached_only else _("   (nothing here)")
             self["rowtitle%d" % d].setText(text)
             for c in range(COLS):
                 item = None

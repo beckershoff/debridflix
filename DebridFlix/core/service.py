@@ -257,6 +257,41 @@ class App(object):
                 stream.cached.setdefault(key, None)
         return streams
 
+    def filter_labels(self):
+        """[(setting, label, active)] for the four stream filters, as shown on the coloured buttons."""
+        from .models import QUALITY_LABEL
+        s = self.s
+        language, audio = s.get("filter_language"), s.get("filter_audio")
+        return [("filter_cached_only", _("Cached only: %s") % (_("ON") if s.get("filter_cached_only") else _("off")),
+                 bool(s.get("filter_cached_only"))),
+                ("filter_resolution", _("Resolution: %s") % QUALITY_LABEL.get(s.get("filter_resolution"), _("Any")),
+                 s.get("filter_resolution") not in ("any", None, "")),
+                ("filter_audio", _("Audio: %s") % (_("Any") if audio == "any" else str(audio) + "+"), audio not in ("any", None, "")),
+                ("filter_language", _("Language: %s") % (_("Any") if language == "any" else str(language).upper()),
+                 language not in ("any", None, ""))]
+
+    def empty_hint(self, total, shown, on_box=True):
+        """Why a stream list is empty and what to change; '' when something is shown.
+        total: streams found (after the box/TV limits), shown: after the filters."""
+        if shown:
+            return ""
+        lines = []
+        hidden = sum(self.last_hidden.values())
+        active = [label for _key, label, on in self.filter_labels() if on]
+        if total and active:
+            lines.append(_("None of the %d streams found match your filters (%s).") % (total, ", ".join(active)))
+            lines.append(_("Change or switch off the filters with the coloured buttons.") if on_box else
+                         _("The filters are set in the stream list on the box (coloured buttons)."))
+        elif total:
+            lines.append(_("None of the %d streams found can be shown.") % total)
+        if hidden:
+            lines.append(_("%d streams were hidden as too much for this box/TV. Setup: \"Hide streams this box/TV cannot play well\" = no shows them.") % hidden)
+        if not total and not hidden:
+            lines.append(_("Nothing was found for this title."))
+            if self.stream_source() is self.torrentio:
+                lines.append(_("Only the free Torrentio search was used. An Orion user key (Setup) searches much more."))
+        return "\n".join(lines)
+
     def stream_source(self):
         """Orion when chosen or (auto) when its keys are set, else the keyless Torrentio search."""
         choice = self.s.get("stream_source") or "auto"
