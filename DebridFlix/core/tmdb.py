@@ -62,6 +62,14 @@ class Tmdb(object):
             self.cache.set(key, reply)
         return reply or {}
 
+    def check(self):
+        """Asks TMDB with the current key, never from the cache. Raises TmdbError when the key is refused."""
+        try:
+            http.request("GET", BASE + "/configuration", params={"api_key": self.s.get("tmdb_key")})
+        except http.ApiError as err:
+            raise TmdbError(_("TMDB: the key was refused (%s)") % err if err.status == 401 else "TMDB: %s" % err)
+        return True
+
     @staticmethod
     def _path(kind):
         return "movie" if kind == "movie" else "tv"

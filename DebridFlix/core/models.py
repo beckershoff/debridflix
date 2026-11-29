@@ -87,6 +87,29 @@ class Stream(object):
         return [k for k in keys if k in self.cached and self.cached[k] is None]
 
 
+COMPACT_FIELDS = ("name", "hash", "size", "seeds", "quality", "video_codec", "channels", "audio_codec",
+                  "languages", "source", "cached")
+
+
+def stream_to_dict(stream):
+    """Compact form for the disk cache (~200 bytes): no magnet (rebuilt from the hash), no empty fields."""
+    out = {}
+    for field in COMPACT_FIELDS:
+        value = getattr(stream, field)
+        if value not in ("", 0, [], {}, None):
+            out[field] = value
+    return out
+
+
+def stream_from_dict(data):
+    kw = dict((k, v) for k, v in data.items() if k in COMPACT_FIELDS)
+    kw["cached"] = dict(kw.get("cached") or {})  # a fresh dict: find_streams fills it per search
+    kw["languages"] = list(kw.get("languages") or [])
+    kw["id"] = (kw.get("hash") or "")[:8]
+    kw["magnet"] = build_magnet(kw.get("hash") or "", kw.get("name") or "")
+    return Stream(**kw)
+
+
 def parse_orion_stream(raw):
     """Turn one Orion stream object into a Stream. Returns None for non-torrent links."""
     if not isinstance(raw, dict):

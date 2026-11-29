@@ -1,4 +1,4 @@
-import json, os, sys, tempfile, unittest
+import json, os, sys, tempfile, time, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from DebridFlix.core import http, models, subtitles
 from DebridFlix.core.settings import Settings
@@ -28,8 +28,8 @@ class CoreTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         self.s = Settings(os.path.join(self.tmp, "cfg.json"))
-        self.s.update({"cache_dir": self.tmp, "tmdb_key": "t", "orion_app_key": "a", "orion_user_key": "u",
-                       "hide_unplayable": False})  # device limits have their own tests
+        self.s.update({"cache_dir": self.tmp, "store_dir": os.path.join(self.tmp, "flash"), "tmdb_key": "t",
+                       "orion_app_key": "a", "orion_user_key": "u", "hide_unplayable": False})  # device limits have their own tests
         self.fake = Fake(); self._orig = http.request; http.request = self.fake
         self.app = App(self.s)
         self.item = {"kind": "movie", "tmdb": 1, "imdb": "tt0063350", "title": "X"}
@@ -204,6 +204,16 @@ class CoreTest(unittest.TestCase):
                 with self.assertRaises(ProviderError):
                     self.app.play(a)
 
+    def test_torrentio_subtitle_flag_lists_are_not_audio(self):
+        from DebridFlix.core.torrentio import parse_torrentio_stream
+        many = " / ".join(["🇬🇧", "🇯🇵", "🇮🇹", "🇪🇸", "🇫🇷", "🇩🇪", "🇳🇱", "🇵🇱"])  # real reply: 20+ subtitle flags
+        s = parse_torrentio_stream({"infoHash": H1, "title": "Movie 2026 576p WEBRip x265-SSN\n💾 1.7 GB\n" + many})
+        self.assertEqual(s.languages, [])  # unknown -> counts as English, not as German audio
+        s = parse_torrentio_stream({"infoHash": H1, "title": "Movie.2026.German.DL.1080p\n💾 4 GB\n" + many})
+        self.assertEqual(s.languages, ["de", "en"])  # the release name still counts
+        s = parse_torrentio_stream({"infoHash": H1, "title": "Movie 2026 1080p\n💾 4 GB\n🇩🇪 / 🇬🇧"})
+        self.assertEqual(sorted(s.languages), ["de", "en"])  # a short list is the audio
+
     def test_torrentio_balance_and_series_path(self):
         from DebridFlix.core import torrentio
         mk = lambda q, i: models.Stream(hash="%040d" % i, quality=q)
@@ -281,7 +291,7 @@ class CoreTest(unittest.TestCase):
         from DebridFlix.core.i18n_de import DE
         from DebridFlix.core.i18n_nl import NL
         from DebridFlix.core.settings import SETUP_FIELDS, CHOICE_LABELS
-        from DebridFlix.core.pairing import HELP
+        from DebridFlix.core.pairing import GROUPS, HELP, PHONE_LABELS, STATE_LABELS
         root = os.path.join(os.path.dirname(__file__), "..", "DebridFlix")
         wanted = set()
         for path in glob.glob(os.path.join(root, "**", "*.py"), recursive=True):
@@ -290,7 +300,8 @@ class CoreTest(unittest.TestCase):
                     if isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str):
                         wanted.add(n.args[0].value)
         wanted |= set(f[0] for f in SETUP_FIELDS) | set(CHOICE_LABELS.values())
-        wanted |= set(h for h in HELP.values() if not re.match(r"^[a-z.-]+\.(org|com|me|app)\b", h))
+        wanted |= set(how for _url, how in HELP.values() if how)
+        wanted |= set(g[1] for g in GROUPS) | set(g[2] for g in GROUPS if g[2]) | set(STATE_LABELS.values()) | set(PHONE_LABELS.values()) | {"Advanced"}
         wanted |= {"resolution", "AV1", "Dolby Vision", "bitrate"}
         spec = re.compile(r"%[-#0 +]*\d*(?:\.\d+)?[sdif%]")
         for table in (DE, NL):
@@ -354,7 +365,7 @@ class CoreTest(unittest.TestCase):
                 self.s.set("audio_languages", "nl")  # edited while Dutch: changes the Dutch value only
             with i18n.use_language("xx"):           # unknown: the box language
                 self.assertEqual(i18n._("Trending movies"), "Filme im Trend")
-            self.assertEqual(self.s.list("audio_languages"), ["en", "de"])
+            self.assertEqual(self.s.list("audio_languages"), ["de", "en"])  # German box: German dub first
             with i18n.use_language("nl"):
                 self.assertEqual(self.s.list("audio_languages"), ["nl"])
         finally:
@@ -397,21 +408,85 @@ class CoreTest(unittest.TestCase):
         self.assertFalse(Settings(path).get("subtitle_auto"))
 
     def test_tmdb_and_cached_browse(self):
+        # home "cached only": one Orion search per poster, shared with opening the title later
         self.s.update({"pm_key": "p"})
         self.fake.on("GET", "/trending/movie/week", {"results": [{"id": 1, "title": "One", "release_date": "2020-01-01", "poster_path": "/a.jpg"},
-                                                                 {"id": 2, "title": "Two"}]})
-        self.fake.on("GET", "/movie/1", {"id": 1, "title": "One", "imdb_id": "tt1"})
-        self.fake.on("GET", "/movie/2", {"id": 2, "title": "Two", "imdb_id": "tt2"})
+                                                                 {"id": 2, "title": "Two"}, {"id": 3, "title": "Three"}]})
+        for n in (1, 2, 3):
+            self.fake.on("GET", "/movie/%d" % n, {"id": n, "title": "x", "imdb_id": "tt%d" % n})
+        found = {"1": (H1, "One.2020.1080p.WEB.x264", []), "2": (H2, "Two.2020.German.DL.1080p.WEB.x264", []),
+                 "3": (H3, "Three.2020.1080p.WEB.x264", ["de"])}
         self.fake.on("POST", "api.orionoid.com", lambda u, p, d, j: {"result": {"status": "success"}, "data": {"streams": [
-            orion_stream(H1 if d["idimdb"] == "1" else H2, "hd1080", 2, [], {}, "x.mkv")]}})
-        self.fake.on("POST", "/cache/check", lambda u, p, d, j: {"status": "success", "response": [h == H1 for h in d["items[]"]]})
+            orion_stream(found[d["idimdb"]][0], "hd1080", 2, found[d["idimdb"]][2], {}, found[d["idimdb"]][1])]}})
+        self.fake.on("POST", "/cache/check", lambda u, p, d, j: {"status": "success", "response": [h != H3 for h in d["items[]"]]})
         loader = self.app.rows()[0][1]
-        self.assertEqual([i["title"] for i in self.app.load_row(loader)], ["One", "Two"])
+        self.assertEqual([i["title"] for i in self.app.load_row(loader)], ["One", "Two", "Three"])
         self.app.browse_cached_only = True
-        self.assertEqual([i["title"] for i in self.app.load_row(loader)], ["One"])
+        self.assertEqual([i["title"] for i in self.app.load_row(loader)], ["One", "Two"])
+        self.assertFalse([c for c in self.fake.calls if "torrentio" in c[1]])
+        orion_calls = lambda: len([c for c in self.fake.calls if "orionoid" in c[1]])
+        self.assertEqual(orion_calls(), 3)
         n = len(self.fake.calls)
-        self.app.load_row(loader)  # second time served from disk cache
+        self.app.browse_audio = "de"   # German dub only: Two (German.DL, cached); Three is German but not cached
+        self.assertEqual([i["title"] for i in self.app.load_row(loader)], ["Two"])
+        self.app.browse_audio = ""
+        self.app.load_row(loader)  # both modes served from the same disk cache
         self.assertEqual(len(self.fake.calls), n)
+        self.app.find_streams({"kind": "movie", "tmdb": 2, "imdb": "tt2"})  # opening a title: no new Orion search
+        self.assertEqual(orion_calls(), 3)
+
+    def test_orion_findings_persist_compact_and_expire(self):
+        from DebridFlix.core import orion as orion_mod
+        self.s.update({"pm_key": "p"})
+        self.fake.on("POST", "/cache/check", {"status": "success", "response": [True]})
+        reply = {"result": {"status": "success"}, "data": {"streams": [
+            orion_stream(H1, "hd1080", 6, ["de"], {"realdebrid": True}, "Movie.German.1080p.mkv")]}}
+        self.fake.on("POST", "api.orionoid.com", reply)
+        orion_calls = lambda: len([c for c in self.fake.calls if "orionoid" in c[1]])
+        old = dict(self.item, year="2001")
+        first = self.app.find_streams(dict(old))
+        app2 = App(self.s)   # after a restart (new process): findings come from flash, not from Orion
+        again = app2.find_streams(dict(old))
+        self.assertEqual(orion_calls(), 1)
+        self.assertEqual([(s.hash, s.languages, s.quality, s.channels, s.cached) for s in again],
+                         [(s.hash, s.languages, s.quality, s.channels, s.cached) for s in first])
+        self.assertTrue(again[0].magnet.startswith("magnet:?xt=urn:btih:" + H1))
+        files = [os.path.join(b, f) for b, _d, fs in os.walk(os.path.join(self.tmp, "flash")) for f in fs]
+        self.assertEqual(len(files), 1); self.assertLess(os.path.getsize(files[0]), 600)  # compact
+        # lifetimes: old titles a week, new ones a day, "nothing found" 6 hours
+        def age(path, seconds):
+            data = json.load(open(path)); data["t"] -= seconds; json.dump(data, open(path, "w"))
+        age(files[0], 3 * 86400)
+        app2.find_streams(dict(old)); self.assertEqual(orion_calls(), 1)          # old title: still fresh
+        app2.find_streams(dict(self.item, year=str(time.localtime().tm_year)))   # new title, 3 days: asked again
+        self.assertEqual(orion_calls(), 2)
+        self.assertEqual((orion_mod.TTL_OLD, orion_mod.TTL_NEW, orion_mod.TTL_EMPTY), (7 * 86400, 86400, 6 * 3600))
+
+    def test_cache_size_limit(self):
+        from DebridFlix.core.cache import DiskCache
+        folder = os.path.join(self.tmp, "limited")
+        cache = DiskCache(folder, max_bytes=3000)
+        cache.PRUNE_EVERY = 1
+        for n in range(20):
+            cache.set("k%d" % n, "x" * 400)
+            os.utime(cache._path("k%d" % n), (1000 + n, 1000 + n))  # distinct ages
+        total = sum(os.path.getsize(os.path.join(folder, f)) for f in os.listdir(folder))
+        self.assertLessEqual(total, 3000)
+        self.assertIsNotNone(cache.get("k19", 10 ** 10)); self.assertIsNone(cache.get("k0", 10 ** 10))  # oldest went first
+
+    def test_trakt_rows_hidden_without_working_login(self):
+        titles = lambda: [t for t, _l in self.app.rows()]
+        self.assertNotIn("My watchlist - Movies", titles())            # not linked
+        self.s.update({"trakt_client_id": "c", "trakt_access": "old", "trakt_expires": 2 ** 40})
+        self.assertIn("My watchlist - Movies", titles())
+        self.fake.on("GET", "api.trakt.tv", lambda u, p, d, j: (_ for _ in ()).throw(http.ApiError("HTTP 401", status=401)))
+        with self.assertRaises(Exception):
+            self.app.watchlist_items("movie")
+        self.assertNotIn("My watchlist - Movies", titles())            # refused: hidden from now on
+
+    def test_hide_unplayable_is_opt_in(self):
+        from DebridFlix.core.settings import DEFAULTS
+        self.assertFalse(DEFAULTS["hide_unplayable"])
 
     def test_srt(self):
         text = "1\r\n00:00:01,000 --> 00:00:02,500\r\n<i>Hello</i>\r\nworld\r\n\r\n2\r\n00:00:05,000 --> 00:00:06,000\r\n{\\an8}Bye\r\n"

@@ -1,4 +1,5 @@
 """Setup: keys and options, account linking with a device code, connection test."""
+import os
 import time
 
 from enigma import eTimer
@@ -13,8 +14,9 @@ from Screens.MessageBox import MessageBox
 from Screens.Screen import Screen
 from Screens.VirtualKeyBoard import VirtualKeyBoard
 
+from ..core import qr
 from ..core.settings import CHOICE_LABELS, SETUP_FIELDS
-from .common import BG, GREY, Async, label, screen
+from .common import BG, GREY, Async, label, screen, set_pixmap
 from ..core.i18n import _
 
 
@@ -109,7 +111,7 @@ class SetupScreen(ConfigListScreen, Screen, Async):
             self.bg(self.app.test_connections, lambda text: self.session.open(MessageBox, text, MessageBox.TYPE_INFO))
             return
         target = self.app.trakt if choice[1] == "trakt" else self.app.provider(choice[1])
-        self.session.openWithCallback(self.linkClosed, DeviceAuthScreen, choice[0], target)
+        self.session.openWithCallback(self.linkClosed, DeviceAuthScreen, choice[0], target, self.app.s.get("cache_dir"))
 
     def pairClosed(self, changed=False):
         if changed:  # the phone wrote new values; show them instead of the stale form
@@ -122,18 +124,23 @@ class SetupScreen(ConfigListScreen, Screen, Async):
 
 
 class DeviceAuthScreen(Screen, Async):
-    skin = screen("DebridFlixDeviceAuth", label("title", 60, 200, 1800, 70, 48, extra='halign="center"') +
-                  label("text", 60, 330, 1800, 400, 44, extra='halign="center"') +
+    """Device-code login. The QR code opens the service's approval page on a phone (Trakt and AllDebrid
+    pages carry the code already, Real-Debrid asks for the code shown next to it)."""
+    skin = screen("DebridFlixDeviceAuth", label("title", 60, 150, 1800, 70, 48, extra='halign="center"') +
+                  '<widget name="qr" position="200,300" size="440,440" zPosition="2"/>\n' +
+                  label("text", 720, 300, 1140, 440, 40, extra='valign="center"') +
                   label("hint", 60, 900, 1800, 40, 26, GREY, 'halign="center"'))
 
-    def __init__(self, session, title, target):
+    def __init__(self, session, title, target, cache_dir="/tmp"):
         Screen.__init__(self, session)
         self.initAsync()
         self.target = target
+        self.app_cache = cache_dir
         self.state = None
         self.deadline = 0
         self.polling = False
         self["title"] = Label(title)
+        self["qr"] = Pixmap()
         self["text"] = Label(_("Requesting a code..."))
         self["hint"] = Label(_("EXIT cancels"))
         self["actions"] = ActionMap(["OkCancelActions"], {"cancel": self.close, "ok": self.close}, -1)
@@ -144,12 +151,28 @@ class DeviceAuthScreen(Screen, Async):
         self.onClose.append(self.timer.stop)
 
     def start(self):
+        self["qr"].hide()
         self.bg(self.target.auth_start, self.started, self.failed)
 
     def started(self, state):
         self.state = state
         self.deadline = time.time() + state.get("expires", 600)
-        self["text"].setText(_("On your phone or computer open\n%s\n\nand enter the code\n%s") % (state["url"], state["code"]))
+        url = state["url"]
+        if self.target.__class__.__name__ == "Trakt":
+            url = url.rstrip("/") + "/" + state["code"]  # trakt.tv/activate/<code> fills the code in
+        if state["code"] in url:
+            self["text"].setText(_("Scan the code with your phone and approve,\nor open\n%s") % url)
+        else:
+            self["text"].setText(_("Scan the code with your phone, or open\n%s\n\nand enter the code\n%s") % (url, state["code"]))
+        try:
+            path = os.path.join(self.app_cache, "link_qr.png")
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as fh:
+                fh.write(qr.png(qr.encode(url)))
+            if set_pixmap(self["qr"], path):
+                self["qr"].show()
+        except Exception:
+            self["qr"].hide()  # too long for the QR encoder (v1-5): the text still has the address
         self.timer.start(max(2, int(state.get("interval", 5))) * 1000)
 
     def poll(self):

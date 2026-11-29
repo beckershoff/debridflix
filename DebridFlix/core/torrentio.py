@@ -19,6 +19,8 @@ FLAGS = {"🇬🇧": "en", "🇺🇸": "en", "🇳🇱": "nl", "🇩🇪": "de",
          "🇹🇷": "tr", "🇸🇪": "sv", "🇷🇺": "ru", "🇵🇹": "pt", "🇧🇷": "pt", "🇵🇱": "pl", "🇯🇵": "ja", "🇰🇷": "ko",
          "🇨🇳": "zh", "🇮🇳": "hi", "🇩🇰": "da", "🇳🇴": "no", "🇫🇮": "fi", "🇺🇦": "uk", "🇨🇿": "cs", "🇭🇺": "hu",
          "🇬🇷": "el", "🇷🇴": "ro", "🇸🇦": "ar"}
+# Real multi-audio releases carry a few languages; TorrentGalaxy/EXT entries list every subtitle language as a flag.
+MAX_AUDIO_FLAGS = 4
 UNITS = {"B": 1, "KB": 1e3, "MB": 1e6, "GB": 1e9, "TB": 1e12}
 
 
@@ -63,6 +65,8 @@ def parse_torrentio_stream(raw):
     for flag, code in FLAGS.items():
         if flag in info and code not in languages:
             languages.append(code)
+    if len(languages) > MAX_AUDIO_FLAGS:
+        languages = []  # a long flag list (often 20+) is the tracker's subtitle list, not the audio tracks
     text = " ".join([str(raw.get("name") or ""), lines[0], name])
     languages += [l for l in name_languages(" ".join([lines[0], name])) if l not in languages]
     return Stream(id=infohash[:8], name=name, hash=infohash, magnet=build_magnet(infohash, name),

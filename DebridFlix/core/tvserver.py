@@ -19,6 +19,7 @@ from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import i18n
+from .trakt import TraktError
 from .debrid import NotReady
 from .i18n import _
 from .models import QUALITY_LABEL, channels_label, human_size
@@ -163,7 +164,11 @@ class TvServer(object):
             index = num("i")
             if index is None or index >= len(rows):
                 raise LookupError("no such row")
-            return {"items": [self.item_json(i) for i in app.load_row(rows[index][1])]}
+            try:
+                items = app.load_row(rows[index][1])
+            except TraktError:  # watchlist row while Trakt is not reachable / not linked: the TV app hides it
+                return {"items": [], "hide": True}
+            return {"items": [self.item_json(i) for i in items]}
         if route == "search":
             return {"items": [self.item_json(i) for i in app.tmdb.search(arg("q"))]}
         if route == "detail":

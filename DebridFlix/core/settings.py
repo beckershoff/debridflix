@@ -2,6 +2,11 @@
 import json
 import os
 
+try:  # DebridFlix's Orion app key: kept out of git (public repo), present in the built package only
+    from .appkeys import ORION_APP_KEY
+except ImportError:
+    ORION_APP_KEY = ""
+
 CONFIG_PATH = os.environ.get("DEBRIDFLIX_CONFIG", "/etc/enigma2/debridflix.json")
 
 DEFAULTS = {
@@ -13,7 +18,9 @@ DEFAULTS = {
     "tmdb_language": "auto",         # auto = German titles/descriptions when the interface is German
     # Orion
     "stream_source": "auto",  # auto = Orion when its keys are set, else Torrentio
-    "orion_app_key": "",
+    # DebridFlix's own Orion app key (core/appkeys.py, git-ignored); identifies the addon, not a person.
+    # Every user still enters their own Orion user key, which is what the daily quota is counted against.
+    "orion_app_key": ORION_APP_KEY,
     "orion_user_key": "",
     "orion_limit": "50",
     "orion_fresh_lookup": False,
@@ -32,12 +39,13 @@ DEFAULTS = {
     "subtitle_languages": "de,en",   # first language that has subtitles wins
     "subtitle_auto": True,
     # per interface language ("<key>@<lang>" wins over "<key>"): the TV app in Dutch is mostly used by children
+    "audio_languages@de": "de,en",             # German dub first, then the English original
     "audio_languages@nl": "nl,en",
     "subtitle_languages@nl": "nl,en",          # embedded German, else online German, else English
     # filters (remembered between sessions)
     "filter_cached_only": True,
     # what this box + TV can play (core/device.py); auto = highest mode the TV reports over HDMI
-    "hide_unplayable": True,
+    "hide_unplayable": False,  # off: show everything; on for a box that stalls on big files (the sf8008 on Wi-Fi)
     "max_resolution": "auto",
     "max_bitrate": "15",  # Mbit/s, estimated from file size and runtime; ~17 measured over this box's Wi-Fi
     # auto = detected from the box's chipset; "no"/"yes" when the server runs elsewhere (router) and the TV decodes
@@ -52,7 +60,8 @@ DEFAULTS = {
     # Samsung TV app (tv-app/): the box serves it on the LAN, see core/tvserver.py
     "tv_server": False,
     "tv_token": "",
-    "cache_dir": "/tmp/debridflix",
+    "cache_dir": "/tmp/debridflix",  # RAM on the box: TMDB texts + posters (size-limited, see service.py)
+    "store_dir": "auto",             # Orion findings, kept over restarts; auto = /home/root/.cache/debridflix (flash)
     "debug": False,
 }
 

@@ -80,7 +80,8 @@ class DebridFlixPlayer(MoviePlayer, Async):
 
     # --- audio ----------------------------------------------------------
     def chooseAudio(self):
-        """Switch to the preferred audio language (e.g. English, else German) once the tracks are known."""
+        """Switch to the preferred audio language (e.g. German, else English) once the tracks are known,
+        then start automatic subtitles unless that audio is already in the first subtitle language."""
         self.audioTries += 1
         service = self.session.nav.getCurrentService()
         audio = service and service.audioTracks()
@@ -91,16 +92,23 @@ class DebridFlixPlayer(MoviePlayer, Async):
                 self.autoSubtitles()
             return
         self.audioTimer.stop()
-        self.autoSubtitles()  # the file's tracks are known now, embedded subtitles too
-        if count < 2:
-            return
         languages = []
         for index in range(count):
-            info = audio.getTrackInfo(index)
+            try:
+                info = audio.getTrackInfo(index)
+            except Exception:
+                info = None
             languages.append((info.getLanguage() or info.getDescription() or "") if info else "")
         index = pick_track(languages, self.app.s.list("audio_languages"))
-        if index is not None and index != audio.getCurrentTrack():
+        if index is not None and count > 1 and index != audio.getCurrentTrack():
             audio.selectTrack(index)
+        if index is None:
+            try:
+                index = audio.getCurrentTrack()
+            except Exception:
+                index = 0
+        playing = lang_code(languages[index]) if 0 <= index < count else ""
+        self.autoSubtitles(playing)  # the file's tracks are known now, embedded subtitles too
 
     # --- subtitles ------------------------------------------------------
     def embeddedSubtitles(self):
@@ -148,12 +156,15 @@ class DebridFlixPlayer(MoviePlayer, Async):
         elif self.track:
             self.track.delay_ms += 500 if action == "later" else -500
 
-    def autoSubtitles(self):
-        """'Load best subtitle automatically': first language in subtitle_languages that exists, embedded or online."""
+    def autoSubtitles(self, audio_language=""):
+        """'Load best subtitle automatically': first language in subtitle_languages that exists, embedded or online.
+        Skipped when the audio already is in that first language (German audio -> no German subtitles)."""
         if not self.app.s.get("subtitle_auto") or self.autoDone:
             return
         self.autoDone = True
         wanted = self.app.s.list("subtitle_languages")
+        if audio_language and wanted and audio_language == wanted[0]:
+            return
         rank = lambda code: wanted.index(code) if code in wanted else len(wanted)
         embedded = sorted(((rank(code), entry) for entry, code in self.embeddedSubtitles() if code in wanted), key=lambda x: x[0])
         if embedded and embedded[0][0] == 0:

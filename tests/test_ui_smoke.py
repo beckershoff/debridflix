@@ -133,7 +133,15 @@ class UiSmoke(unittest.TestCase):
         self.assertEqual(home.rows[0]["title"], "Search: movie"); self.assertEqual(home["title"].text, "Movie 3")
         act["green"]()  # watchlist toggle on Movie 3
         self.assertIn({"movies": [{"ids": {"tmdb": 3}}]}, [c[4] for c in self.fake.calls if c[1].endswith("/sync/watchlist")])
-        act["yellow"](); self.assertTrue(self.app.browse_cached_only); act["yellow"]()
+        act["yellow"](); self.assertTrue(self.app.browse_cached_only); act["yellow"]()  # English first: on / off only
+        self.assertFalse(self.app.browse_cached_only)
+        # a watchlist row whose Trakt call fails disappears instead of showing the error
+        wl = [r for r in home.rows if r["watchlist"]]
+        self.assertTrue(wl)
+        count = len(home.rows)
+        wl[0].update(items=None, loader=lambda: (_ for _ in ()).throw(Exception("Trakt: HTTP 401")))
+        home.loadRow(wl[0])
+        self.assertNotIn(wl[0], home.rows); self.assertEqual(len(home.rows), count - 1)
         # series: detail -> season -> episode -> streams -> play
         home.row = [r["title"] for r in home.rows].index("Trending series"); home.refresh()
         act["ok"](); detail = self.session.stack[-1]
@@ -175,6 +183,11 @@ class UiSmoke(unittest.TestCase):
             self.assertTrue(home.rows[0]["watchlist"])  # flag still set although the title is German
             self.assertEqual(home.rows[-1]["title"], "Filme - Action")
             self.assertIn("ROT Suche", home["hint"].text)
+            # German box: YELLOW = cached only -> cached with German audio -> off
+            home["actions"]["yellow"](); home["actions"]["yellow"]()
+            self.assertEqual((self.app.browse_cached_only, self.app.browse_audio), (True, "de"))
+            self.assertIn("Nur im Cache: AN, Ton Deutsch", home["hint"].text)
+            home["actions"]["yellow"](); self.assertFalse(self.app.browse_cached_only)
             self.session.answers = [lambda k: "movie"]; home["actions"]["red"]()
             self.assertEqual(home.rows[0]["title"], "Suche: movie"); self.assertTrue(home.rows[0]["search"])
             setup = self.session.open(SetupScreen, self.app)
@@ -187,9 +200,9 @@ class UiSmoke(unittest.TestCase):
             self.assertIn("Nur im Cache: AN", streams["key_red"].text)
             self.assertIn("Streams angezeigt", streams["status"].text)
             streams["actions"]["ok"](); player = self.session.stack[-1]
-            # audio: tracks German, English -> English (index 1) is selected
-            tracks = [types.SimpleNamespace(getLanguage=lambda: "deu", getDescription=lambda: "AC3"),
-                      types.SimpleNamespace(getLanguage=lambda: "eng", getDescription=lambda: "AC3")]
+            # audio: tracks English, German -> German dub (index 1) is selected on a German box
+            tracks = [types.SimpleNamespace(getLanguage=lambda: "eng", getDescription=lambda: "AC3"),
+                      types.SimpleNamespace(getLanguage=lambda: "deu", getDescription=lambda: "AC3")]
             chosen = []
             audio = types.SimpleNamespace(getNumberOfTracks=lambda: 2, getTrackInfo=lambda i: tracks[i],
                                           getCurrentTrack=lambda: 0, selectTrack=chosen.append)
@@ -225,6 +238,27 @@ class UiSmoke(unittest.TestCase):
         player2.chooseAudio()
         self.assertEqual(player2.track.text_at(2000), "Hallo"); self.assertEqual(player2.enabled, [])
 
+    def test_player_no_subtitles_for_german_audio(self):
+        from DebridFlix.ui.player import DebridFlixPlayer
+        self.app.s.update({"audio_languages": "de,en", "subtitle_languages": "de,en", "subtitle_auto": True})
+        de_sub = (2, 3, 0, 0, "deu")
+        track = lambda code: types.SimpleNamespace(getLanguage=lambda: code, getDescription=lambda: "AC3")
+        item = {"kind": "movie", "tmdb": 60, "imdb": "tt60", "title": "Film"}
+
+        def play(codes):
+            chosen = []
+            audio = types.SimpleNamespace(getNumberOfTracks=lambda: len(codes), getTrackInfo=lambda i: track(codes[i]),
+                                          getCurrentTrack=lambda: 0, selectTrack=chosen.append)
+            service = types.SimpleNamespace(audioTracks=lambda: audio, subtitle=lambda: types.SimpleNamespace(getSubtitleList=lambda: [de_sub]))
+            self.session.nav = types.SimpleNamespace(getCurrentService=lambda: service)
+            player = self.session.open(DebridFlixPlayer, SRef(4097, 0, "https://x"), self.app, item)
+            player.chooseAudio()
+            return chosen, player.enabled
+
+        self.assertEqual(play(["eng", "deu"]), ([1], []))   # German audio exists: picked, no subtitles
+        self.assertEqual(play(["deu"]), ([], []))           # German only: no subtitles
+        self.assertEqual(play(["eng", "fre"]), ([], [de_sub]))  # no German audio: English + German subtitles
+
     def test_setup(self):
         from DebridFlix.ui.setup import SetupScreen, DeviceAuthScreen
         from DebridFlix.core.settings import SETUP_FIELDS
@@ -235,10 +269,17 @@ class UiSmoke(unittest.TestCase):
         self.fake.on("GET", "/device/code", {"device_code": "D", "user_code": "ABCD", "interval": 5, "expires_in": 600, "verification_url": "https://real-debrid.com/device"})
         self.fake.on("GET", "/device/credentials", {"client_id": "cid", "client_secret": "sec"})
         self.fake.on("POST", "/oauth/v2/token", {"access_token": "AT", "refresh_token": "RT", "expires_in": 3600})
-        auth = self.session.open(DeviceAuthScreen, "RD", self.app.provider("realdebrid"))
-        self.assertIn("ABCD", auth["text"].text); auth.poll()
+        auth = self.session.open(DeviceAuthScreen, "RD", self.app.provider("realdebrid"), self.app.s.get("cache_dir"))
+        self.assertIn("ABCD", auth["text"].text); self.assertTrue(auth["qr"].visible)  # QR opens the approval page
+        self.assertTrue(os.path.exists(os.path.join(self.app.s.get("cache_dir"), "link_qr.png")))
+        auth.poll()
         self.assertEqual(self.app.s.get("rd_token"), "AT"); self.assertEqual(auth.closed, (True,))
         setup.reloadForm(); self.assertEqual(field["rd_token"].value, "AT")
+        self.s_trakt = self.app.s.update({"trakt_client_id": "c"})
+        self.fake.on("POST", "/oauth/device/code", {"device_code": "D", "user_code": "TRK123", "interval": 5, "expires_in": 600,
+                                                   "verification_url": "https://trakt.tv/activate"})
+        trakt = self.session.open(DeviceAuthScreen, "Trakt", self.app.trakt, self.app.s.get("cache_dir"))
+        self.assertIn("https://trakt.tv/activate/TRK123", trakt["text"].text); trakt["actions"]["cancel"]()
         setup["debridflixSetupActions"]["green"]()
         self.assertEqual(self.app.s.get("tmdb_key"), "newkey"); self.assertEqual(self.app.s.get("rd_token"), "AT")
 
@@ -278,7 +319,38 @@ class UiSmoke(unittest.TestCase):
             pairing.time.sleep = real_sleep
         self.assertEqual(status["realdebrid"]["status"], "linked"); self.assertEqual(s.get("rd_token"), "AT2")
         screen.tick(); self.assertIn("Real-Debrid linked", screen["events"].text)
+        # the step-by-step page: save one step over fetch, the key is checked right away
+        def post(path, body):
+            req = urllib.request.Request(url + path, data=body.encode(), headers={"X-Requested-With": "fetch"})
+            return json.loads(opener.open(req, timeout=5).read())
+        self.fake.on("GET", "/configuration", {"images": {}})
+        res = post("save", "_group=catalog&tmdb_key=NEWKEY")
+        self.assertEqual(res["check"], [{"ok": True, "text": "TMDB: the key works"}])
+        self.assertEqual(s.get("tmdb_key"), "NEWKEY")
+        self.assertEqual(res["state"]["groups"]["catalog"]["state"], "done")
+        self.assertEqual(res["state"]["required"], [2, 2]); self.assertTrue(res["state"]["saved"]["tmdb_key"])
+        self.assertNotIn("NEWKEY", json.dumps(res))  # secrets never travel back to the phone
+        res = post("save", "_group=debrid")
+        names = [p.name for p in self.app.providers()]
+        self.assertEqual(len(res["check"]), len(names)); self.assertTrue(names)  # one line per configured service
+        self.assertTrue(all(any(n in c["text"] for n in names) for c in res["check"]), res["check"])
+        st = post("clear", "key=tb_key"); self.assertFalse(st["saved"]["tb_key"]); self.assertEqual(s.get("tb_key"), "")
+        post("clear", "key=audio_languages"); self.assertTrue(s.get("audio_languages"))  # only secrets can be removed
+        page = opener.open(url, timeout=5).read().decode()
+        for text in ("Film and series catalogue", "Debrid service", "Stream search (Orion)", "Link Real-Debrid",
+                     "https://www.themoviedb.org/settings/api", "Advanced", "All set!"):
+            self.assertIn(text, page)
+        self.assertNotIn("NEWKEY", page)
+        screen.tick()
+        self.assertEqual(screen["title"].text, "All set! Press OK to start browsing.")
+        self.assertIn("Debrid service  -  done", screen["step1_done"].text); self.assertTrue(screen["step1_done"].visible)
+        self.assertFalse(screen["step1_todo"].visible)
         screen["actions"]["cancel"](); self.assertEqual(screen.closed, (True,))
+        # only looking at the page is no change: the setup form need not reload
+        screen = self.session.open(PairScreen, self.app)
+        opener.open(screen["url"].text, timeout=5).read(); screen.tick()
+        self.assertIn("Phone connected", screen["events"].text)
+        screen["actions"]["ok"](); self.assertEqual(screen.closed, (False,))
 
 if __name__ == "__main__":
     unittest.main()

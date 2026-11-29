@@ -9,6 +9,7 @@ from Screens.VirtualKeyBoard import VirtualKeyBoard
 
 from .common import BG, GREY, PANEL, RED, Async, label, point, screen, set_pixmap
 from ..core.i18n import _
+from ..core.settings import CHOICE_LABELS
 
 COLS = 9
 POSTER_W, POSTER_H = 154, 231
@@ -112,6 +113,13 @@ class HomeScreen(Screen, Async):
             self.refresh()
 
         def failed(error):
+            if row["watchlist"] and row in self.rows:  # Trakt not reachable / login refused: hide, no error text
+                index = self.rows.index(row)
+                self.rows.remove(row)
+                if self.row > index or self.row >= len(self.rows):
+                    self.row = max(0, self.row - 1)
+                self.refresh()
+                return
             row.update(items=[], loading=False, error=str(error))
             self.refresh()
 
@@ -169,8 +177,7 @@ class HomeScreen(Screen, Async):
             self["frame"].hide()
             for name in ("title", "meta", "overview"):
                 self[name].setText("")
-        self["hint"].setText(_("OK Details    RED Search    GREEN Watchlist    YELLOW Cached only: %s    BLUE Setup") % (
-            _("ON") if self.app.browse_cached_only else _("off")))
+        self["hint"].setText(_("OK Details    RED Search    GREEN Watchlist    YELLOW Cached only: %s    BLUE Setup") % self.cachedLabel())
 
     def drawCell(self, r, c, item):
         text, pix = self["t%d_%d" % (r, c)], self["p%d_%d" % (r, c)]
@@ -278,8 +285,28 @@ class HomeScreen(Screen, Async):
 
         self.bg(toggle, done)
 
+    def dubLanguage(self):
+        """First preferred audio language when it is not English (e.g. German): YELLOW then has a third step."""
+        first = (self.app.s.list("audio_languages") or ["en"])[0]
+        return "" if first == "en" else first
+
+    def cachedLabel(self):
+        if not self.app.browse_cached_only:
+            return _("off")
+        if self.app.browse_audio:
+            return _("ON, %s audio") % _(CHOICE_LABELS.get(self.app.browse_audio, self.app.browse_audio))
+        return _("ON")
+
     def keyCachedOnly(self):
-        self.app.browse_cached_only = not self.app.browse_cached_only
+        """off -> cached only -> cached with the dub language (e.g. German audio) -> off.
+        The second step needs no extra searches: both use the same remembered search per title."""
+        app = self.app
+        if not app.browse_cached_only:
+            app.browse_cached_only, app.browse_audio = True, ""
+        elif not app.browse_audio and self.dubLanguage():
+            app.browse_audio = self.dubLanguage()
+        else:
+            app.browse_cached_only, app.browse_audio = False, ""
         self.resetRows()
 
     def keySetup(self):

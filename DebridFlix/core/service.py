@@ -5,10 +5,11 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from . import http
-from .cache import DiskCache
+from .cache import MB, DiskCache, prune_dir
 from .debrid import NotReady, ProviderError, providers
 from .device import DeviceLimits, detect
 from .models import StreamFilter
+from . import orion
 from .orion import Orion
 from .torrentio import Torrentio
 from .settings import Settings
@@ -20,6 +21,13 @@ from .i18n import _
 
 LOG_PATH = "/tmp/debridflix.log"
 
+# Size limits. cache_dir (/tmp) is RAM on the box: TMDB texts and posters are cheap to fetch again.
+# Orion findings cost quota, so they go to flash (store_dir) and survive a restart.
+DATA_MAX = 10 * MB      # TMDB replies, home-screen checks
+POSTERS_MAX = 25 * MB   # ~1200 posters at w154 (~20 KB each)
+STORE_MAX = 5 * MB      # Orion findings: ~500 searches
+FLASH_HOME = "/home/root"
+
 
 class NotCached(Exception):
     pass
@@ -28,18 +36,34 @@ class NotCached(Exception):
 class App(object):
     def __init__(self, settings=None):
         self.s = settings or Settings()
-        self.cache = DiskCache(os.path.join(self.s.get("cache_dir"), "data"))
+        self.cache = DiskCache(os.path.join(self.s.get("cache_dir"), "data"), DATA_MAX)
+        self.store = DiskCache(os.path.join(self.store_dir(), "orion"), STORE_MAX)
         self.tmdb = Tmdb(self.s, self.cache)
-        self.orion = Orion(self.s, self.log)
+        self.orion = Orion(self.s, self.log, self.store)
         self.torrentio = Torrentio(self.s, self.log)
         self.trakt = Trakt(self.s, self.log)
         self.subs = Subtitles(self.s, self.log)
         self.browse_cached_only = False
+        self.browse_audio = ""  # with browse_cached_only: a cached stream must also have this audio language ("de")
         self._detected = None
         self.tv_server = None
         self.last_hidden = {}  # reason -> count, from the last find_streams()
+        self._posters_written = 0
+        prune_dir(self.posters_dir(), POSTERS_MAX)
 
     # --- helpers --------------------------------------------------------
+    def store_dir(self):
+        """Folder for what should survive a restart (Orion findings): flash on the box, else the cache folder."""
+        chosen = self.s.get("store_dir") or "auto"
+        if chosen != "auto":
+            return chosen
+        if os.path.isdir(FLASH_HOME):
+            return os.path.join(FLASH_HOME, ".cache", "debridflix")
+        return self.s.get("cache_dir")
+
+    def posters_dir(self):
+        return os.path.join(self.s.get("cache_dir"), "posters")
+
     def log(self, *parts):
         if not self.s.get("debug"):
             return
@@ -113,7 +137,7 @@ class App(object):
         Teen rows: first in the TV app (the children's app), after the general rows on the box."""
         t = self.tmdb
         rows = self.teen_rows() if teens_first else []
-        if self.trakt.configured():
+        if self.trakt.usable():  # not linked, or the login was refused: no rows that could only show an error
             rows.append((_("My watchlist - Movies"), lambda: self.watchlist_items("movie")))
             rows.append((_("My watchlist - Series"), lambda: self.watchlist_items("show")))
         rows += [
@@ -151,26 +175,32 @@ class App(object):
         items = loader()
         if self.browse_cached_only:
             items = items[:18]
+            audio = self.browse_audio
             with ThreadPoolExecutor(max_workers=6) as pool:
-                flags = list(pool.map(i18n.run_in_context(self.title_cached), items))
+                flags = list(pool.map(i18n.run_in_context(lambda i: self.title_cached(i, audio)), items))
             items = [i for i, flag in zip(items, flags) if flag]
         return items
 
-    def title_cached(self, item):
-        """True when at least one cached stream exists (movie, or S01E01 for a series). Cached 12 h."""
-        key = "cached:%s:%s:%s" % (item["kind"], item["tmdb"], ",".join(self.provider_keys()))
+    def title_cached(self, item, audio=""):
+        """True when at least one cached stream exists (movie, or S01E01 for a series); with audio (e.g. "de")
+        that stream must also announce that audio language. One search per title, remembered 12 h for both modes."""
+        key = "cached2:%s:%s:%s" % (item["kind"], item["tmdb"], ",".join(self.provider_keys()))
         hit = self.cache.get(key, 12 * 3600)
-        if hit is not None:
-            return bool(hit)
-        try:
-            season, episode = (1, 1) if item["kind"] == "show" else (None, None)
-            streams = self.find_streams(item, season, episode, limit=20)
+        if hit is None:
+            try:
+                season, episode = (1, 1) if item["kind"] == "show" else (None, None)
+                streams = self.find_streams(item, season, episode)
+            except Exception as err:
+                self.log("titlecached", item.get("title"), str(err))
+                return False
             keys = self.provider_keys()
-            flag = any(s.cached_on(keys) for s in streams)
-        except Exception:
-            return False
-        self.cache.set(key, flag)
-        return flag
+            languages = set()
+            cached = [s for s in streams if s.cached_on(keys)]
+            for s in cached:
+                languages.update(s.languages or ["en"])  # untagged releases are almost always English only
+            hit = {"cached": bool(cached), "languages": sorted(languages)}
+            self.cache.set(key, hit)
+        return bool(hit.get("cached")) and (not audio or audio in hit.get("languages", []))
 
     def full_item(self, item):
         """Adds IMDb id, genres and seasons. Returns (item, seasons)."""
@@ -196,8 +226,10 @@ class App(object):
             return ok
 
         if source is self.orion:
-            streams = self.orion.streams(item["kind"], imdb=imdb, tmdb=None if imdb else item["tmdb"],
-                                         season=season, episode=episode, limit=limit)
+            year = str(item.get("year") or "")
+            old = year.isdigit() and int(year) < time.localtime().tm_year - 1
+            streams = self.orion.streams(item["kind"], imdb=imdb, tmdb=None if imdb else item["tmdb"], season=season,
+                                         episode=episode, limit=limit, ttl=orion.TTL_OLD if old else orion.TTL_NEW)
             streams = [s for s in streams if playable(s)]
         else:
             streams = self.torrentio.streams(item["kind"], imdb=imdb, season=season, episode=episode, limit=limit, keep=playable)
@@ -268,10 +300,13 @@ class App(object):
         """Local file for a TMDB poster path; downloads when missing. Returns '' on failure."""
         if not path:
             return ""
-        folder = os.path.join(self.s.get("cache_dir"), "posters", size)
+        folder = os.path.join(self.posters_dir(), size)
         dest = os.path.join(folder, path.strip("/").replace("/", "_"))
         if os.path.exists(dest) and os.path.getsize(dest) > 0:
             return dest
+        self._posters_written += 1
+        if self._posters_written % 50 == 0:
+            prune_dir(self.posters_dir(), POSTERS_MAX)
         try:
             content = http.request("GET", self.tmdb.image_url(path, size), raw=True, timeout=15)
             os.makedirs(folder, exist_ok=True)
@@ -286,7 +321,7 @@ class App(object):
     def poster_cached(self, path, size="w154"):
         if not path:
             return ""
-        dest = os.path.join(self.s.get("cache_dir"), "posters", size, path.strip("/").replace("/", "_"))
+        dest = os.path.join(self.posters_dir(), size, path.strip("/").replace("/", "_"))
         return dest if os.path.exists(dest) and os.path.getsize(dest) > 0 else ""
 
     def test_connections(self):

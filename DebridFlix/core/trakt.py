@@ -16,6 +16,7 @@ class Trakt(object):
         self.s = settings
         self.log = log or (lambda *a: None)
         self._ids = None  # {"movie": set(tmdb ids), "show": set(tmdb ids)}
+        self.broken = False  # the login was refused (401/403): watchlist rows are hidden until it is linked again
 
     def has_app(self):
         # Trakt apps created since Oct 2026 get no client secret (PKCE-only); the device flow works with the ID alone
@@ -31,6 +32,10 @@ class Trakt(object):
     def configured(self):
         return bool(self.has_app() and self.s.get("trakt_access"))
 
+    def usable(self):
+        """Linked and not refused: only then the home screen shows the watchlist rows."""
+        return self.configured() and not self.broken
+
     def _headers(self, auth=True):
         headers = {"trakt-api-version": "2", "trakt-api-key": self.s.get("trakt_client_id"), "Content-Type": "application/json"}
         if auth:
@@ -43,11 +48,15 @@ class Trakt(object):
         try:
             reply = http.request(method, BASE + path, json_body=body, headers=self._headers(auth), params=params)
         except http.ApiError as err:
+            if auth and err.status in (401, 403):
+                self.broken = True
+            self.log("trakt", method, path, "error", str(err))
             raise TraktError("Trakt: %s" % err)
         self.log("trakt", method, path, reply)
         return reply
 
     def _store(self, reply):
+        self.broken = False
         self.s.update({"trakt_access": reply["access_token"], "trakt_refresh": reply.get("refresh_token") or "",
                        "trakt_expires": int(reply.get("created_at") or time.time()) + int(reply.get("expires_in") or 0)})
 
@@ -57,8 +66,9 @@ class Trakt(object):
                 "refresh_token": self.s.get("trakt_refresh"), "redirect_uri": "urn:ietf:wg:oauth:2.0:oob",
                 "grant_type": "refresh_token"}))
             self._store(reply)
-        except (http.ApiError, KeyError):
-            pass
+            self.broken = False
+        except (http.ApiError, KeyError) as err:
+            self.log("trakt", "token refresh failed", str(err))
 
     # --- device linking -------------------------------------------------
     def auth_start(self):

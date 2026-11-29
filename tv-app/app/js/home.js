@@ -60,7 +60,16 @@ Home.prototype.makeRow = function (title, source, items) {
 Home.prototype.load = function (row) {
     var self = this;
     row.loading = true;
-    var done = function (data) { row.items = data.items || []; row.loading = false; self.refresh(); };
+    var done = function (data) {
+        row.items = data.items || [];
+        row.loading = false;
+        if (data.hide) {  // Trakt watchlist row without a working Trakt login: drop it instead of showing an error
+            var at = self.rows.indexOf(row);
+            if (at >= 0) { self.rows.splice(at, 1); }
+            if (self.row >= self.rows.length || self.row > at) { self.row = Math.max(0, self.row - 1); }
+        }
+        self.refresh();
+    };
     var fail = function (message) { row.items = []; row.loading = false; row.error = message; self.refresh(); };
     if (row.source.q !== undefined) {
         api("search", { q: row.source.q }, done, fail);

@@ -1,8 +1,14 @@
 """Orion (orionoid.com) client: stream search plus debrid cache lookup."""
 from . import http
-from .models import parse_orion_stream
+from .models import parse_orion_stream, stream_from_dict, stream_to_dict
 
 API_URL = "https://api.orionoid.com"
+# Search findings are kept on flash (App.store), compact (~200 bytes per stream, ~10 KB per title):
+# reopening a title within this time costs no Orion quota. Premiumize/TorBox cache flags are asked live
+# anyway; a stale Real-Debrid flag only means Play reports "not ready".
+TTL_NEW = 86400            # titles from this or last year: new releases keep appearing
+TTL_OLD = 7 * 86400        # older titles: the torrent list hardly changes
+TTL_EMPTY = 6 * 3600       # "nothing found": ask again sooner
 LOOKUP_SERVICES = ("premiumize", "realdebrid", "torbox", "alldebrid", "debridlink", "offcloud")
 
 
@@ -13,9 +19,10 @@ class OrionError(Exception):
 class Orion(object):
     name = "Orion"
 
-    def __init__(self, settings, log=None):
+    def __init__(self, settings, log=None, cache=None):
         self.s = settings
         self.log = log or (lambda *a: None)
+        self.cache = cache
 
     def configured(self):
         return bool(self.s.get("orion_app_key") and self.s.get("orion_user_key"))
@@ -39,8 +46,9 @@ class Orion(object):
         result = reply.get("result") or {}
         return result.get("status") == "success", result
 
-    def streams(self, kind, imdb=None, tmdb=None, season=None, episode=None, limit=None):
-        """kind: 'movie' or 'show'. Returns a list of Stream objects (torrents only)."""
+    def streams(self, kind, imdb=None, tmdb=None, season=None, episode=None, limit=None, ttl=TTL_NEW):
+        """kind: 'movie' or 'show'. Returns a list of Stream objects (torrents only).
+        ttl: how long earlier findings for the same search are reused (see TTL_NEW / TTL_OLD)."""
         params = {"mode": "stream", "action": "retrieve", "type": kind, "streamtype": "torrent",
                   "limitcount": int(limit or self.s.get("orion_limit") or 50)}
         if imdb:
@@ -52,20 +60,38 @@ class Orion(object):
         if kind == "show":
             params["numberseason"] = season
             params["numberepisode"] = episode
+        key = "orion:%s" % sorted(params.items())
+        if self.cache:
+            age, found = self.cache.entry(key)
+            if age is not None and age <= (ttl if found else TTL_EMPTY):
+                self.log("orion", "from cache (%d min old)" % (age // 60), params)
+                return [stream_from_dict(d) for d in found]
+        streams = self._search(params)
+        if self.cache:
+            self.cache.set(key, [stream_to_dict(s) for s in streams])
+        return streams
+
+    def _search(self, params):
         reply = self._call(**params)
         ok, result = self._ok(reply)
-        data = reply.get("data") or {}
         if not ok:
             kind_of_error = str(result.get("type") or "")
             if "missing" in kind_of_error or "nostream" in kind_of_error or "notfound" in kind_of_error:
                 return []
             raise OrionError("Orion: %s" % (result.get("message") or result.get("description") or "request failed"))
-        out = []
-        for raw in data.get("streams") or []:
-            stream = parse_orion_stream(raw)
-            if stream:
-                out.append(stream)
-        return out
+        return [s for s in (parse_orion_stream(raw) for raw in (reply.get("data") or {}).get("streams") or []) if s]
+
+    def account(self):
+        """Checks the keys (mode=user action=retrieve). Returns a short description; the reply shape is parsed loosely."""
+        reply = self._call(mode="user", action="retrieve")
+        ok, result = self._ok(reply)
+        if not ok:
+            raise OrionError("Orion: %s" % (result.get("message") or result.get("description") or result.get("type") or "?"))
+        data = reply.get("data") or {}
+        subscription = data.get("subscription") if isinstance(data.get("subscription"), dict) else {}
+        package = subscription.get("package") if isinstance(subscription.get("package"), dict) else {}
+        parts = [str(x) for x in (data.get("username"), package.get("name") or package.get("type")) if x]
+        return ", ".join(parts) or "OK"
 
     def lookup(self, hashes, services):
         """Ask Orion which hashes are cached. Returns {hash: {service: bool}}; empty when unknown."""

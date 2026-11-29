@@ -25,7 +25,7 @@ or downloading from unlicensed sources is generally unlawful even if you don't u
   (HiSilicon Hi3798MV200) with the MyMetrixLite skin; the skin is drawn for 1920x1080 and scales
   to boxes whose GUI runs at 1280x720.
 - A **TMDB API key** (free) and an account with at least one **debrid service**.
-- Optional: Orion app + user key, Trakt app, OpenSubtitles API key (subtitles work without one).
+- Optional: Orion user key (DebridFlix brings its own app key), Trakt app, OpenSubtitles API key (subtitles work without one).
 - Python standard library only; nothing to install with pip on the box.
 
 ## Install
@@ -51,8 +51,11 @@ DebridFlix then appears in the plugin browser and the Extensions menu.
 ## Set up
 
 On first start DebridFlix opens a **QR code**. Scan it with a phone on the same network as the
-box, paste your keys on the page that opens, and tap **Link** for Real-Debrid, AllDebrid or
-Trakt. The page only exists while the QR screen is open, behind a random address that changes
+box. The page walks you through the setup step by step: film catalogue (TMDB), debrid service,
+Orion, Trakt, subtitles and language. Every key has a **Get key** link to the page where you find
+it, **Save and check** tries the key at once, and Real-Debrid, AllDebrid and Trakt are linked with
+one tap (a code to approve, no key to copy). The TV shows a checklist that fills in as you go.
+Later: BLUE (Setup) > YELLOW > *Set up from your phone*. Account links on the TV show a QR code too. The page only exists while the QR screen is open, behind a random address that changes
 every time. It is plain HTTP on your local network, so use it on a network you trust.
 
 You can also enter everything with the remote (BLUE = Setup, YELLOW = pairing / link / test),
@@ -65,7 +68,7 @@ or write `/etc/enigma2/debridflix.json` over SSH:
 | Key | Where to get it | Setting |
 | --- | --- | --- |
 | TMDB API key (v3) | themoviedb.org > Settings > API | `tmdb_key` |
-| Orion app + user key (optional) | panel.orionoid.com > Developers / Account | `orion_app_key`, `orion_user_key` |
+| Orion user key (optional; the app key is built in) | panel.orionoid.com > Account | `orion_user_key` |
 | Premiumize | premiumize.me/account | `pm_key` |
 | Real-Debrid | Setup > YELLOW > Link, or real-debrid.com/apitoken | `rd_token` |
 | TorBox | torbox.app/settings | `tb_key` |
@@ -84,8 +87,8 @@ list, is available in **English and German**. *Language / Sprache* in Setup is `
 which follows the box's own menu language. TMDB titles, descriptions and posters follow it too
 (*Metadata language*).
 
-- **Audio** (*Preferred audio languages*, default `en,de`): streams are sorted so English releases
-  come first and German second. Release tags such as `GERMAN`, `DL` (German + English) and `ENG`
+- **Audio** (*Preferred audio languages*, default `de,en` with a German interface, `en,de` otherwise):
+  streams are sorted so German-dubbed releases come first (best quality first), then English. Release tags such as `GERMAN`, `DL` (German + English) and `ENG`
   are recognised; untagged releases count as English. When a file has several audio tracks, the
   player switches to the first preferred language automatically.
 - **Subtitles** (*Subtitle languages*, default `de,en`): German first, English if there is no German.
@@ -115,7 +118,7 @@ then an online German subtitle, then English.
 
 | Screen | Keys |
 | --- | --- |
-| Home | arrows move, OK details, RED search, GREEN watchlist add/remove, YELLOW only titles with a cached stream, BLUE/MENU setup |
+| Home | arrows move, OK details, RED search, GREEN watchlist add/remove, YELLOW only titles with a cached stream (German box: press again for cached *with German audio*), BLUE/MENU setup |
 | Streams | OK play, RED cached only, GREEN resolution, YELLOW audio, BLUE language, MENU send the torrent to a service |
 | Player | BLUE subtitles (tracks in the file, online search, off, shift timing by 0.5 s) |
 

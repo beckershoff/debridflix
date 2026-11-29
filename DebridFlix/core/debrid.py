@@ -41,6 +41,7 @@ class Provider(object):
     key = ""
     name = ""
     short = ""
+    direct_check = False  # True: check_cached asks the service itself (no Orion needed to know the cache state)
 
     def __init__(self, settings, log=None):
         self.s = settings
@@ -75,6 +76,7 @@ class Provider(object):
 
 class Premiumize(Provider):
     key, name, short = "premiumize", "Premiumize", "PM"
+    direct_check = True
     BASE = "https://www.premiumize.me/api"
 
     def configured(self):
@@ -207,6 +209,7 @@ class RealDebrid(Provider):
 
 class TorBox(Provider):
     key, name, short = "torbox", "TorBox", "TB"
+    direct_check = True
     BASE = "https://api.torbox.app/v1/api"
 
     def configured(self):
@@ -289,7 +292,8 @@ class AllDebrid(Provider):
 
     def auth_start(self):
         data = self._call("GET", "/pin/get", auth=False)
-        return {"url": data.get("base_url") or "https://alldebrid.com/pin", "code": data["pin"],
+        # user_url already carries the PIN (one tap on a phone); base_url needs it typed
+        return {"url": data.get("user_url") or data.get("base_url") or "https://alldebrid.com/pin", "code": data["pin"],
                 "interval": 5, "expires": int(data.get("expires_in") or 600), "check": data["check"]}
 
     def auth_poll(self, state):

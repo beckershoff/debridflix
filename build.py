@@ -47,3 +47,5 @@ with open(out_path, "wb") as out:
         out.write(("%-16s%-12d%-6d%-6d%-8s%-10d`\n" % (name, int(time.time()), 0, 0, "100644", len(blob))).encode())
         out.write(blob + (b"\n" if len(blob) % 2 else b""))
 print(out_path)
+if not os.path.exists(os.path.join(ROOT, "core", "appkeys.py")):
+    print("note: DebridFlix/core/appkeys.py is missing (git-ignored), so this package has no built-in Orion app key")

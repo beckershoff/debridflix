@@ -68,10 +68,17 @@ opens the plugin browser; DebridFlix is the first entry.
 - Watchlist sync: Trakt. Services: Orion + Premiumize, Real-Debrid, TorBox, AllDebrid, Debrid-Link.
   Offcloud / EasyDebrid not included.
 - Subtitles: OpenSubtitles.com REST API, rendered by our own overlay (no SubsSupport dependency).
-- User supplies own keys: TMDB v3, Orion app key + user key, Trakt client id/secret, OpenSubtitles key.
+- Orion app key is built in (`DebridFlix/core/appkeys.py`, **git-ignored** because the repo is public; build.py packs it,
+  warns when missing; a fresh clone needs it recreated: `ORION_APP_KEY = "..."`; app "DebridFlix", registered 2026-11-17, private); users enter
+  only their Orion user key (the quota counts against it).
+- User supplies own keys: TMDB v3, Orion user key, Trakt client id/secret, OpenSubtitles key.
 - Real-Debrid device flow uses RD's public open-source client id `X245A4XAIBGVM`.
 - Phone pairing: plain HTTP on LAN, only while the pairing screen is open, random token per open.
-  Secret fields are never echoed back; empty field = keep value.
+  Secret fields are never echoed back; empty field = keep value. The page is step cards (`pairing.GROUPS`; fields not
+  in a group land in "Advanced"), each with Get-key link (`HELP`), AJAX save + live check (`PairingServer.check`,
+  `X-Requested-With: fetch`; plain form POST still works), remove-key, inline device links. The TV pair screen shows a
+  checklist (`summary()`), one label per state shown/hidden (skin font has no check mark glyph). Verified layout with
+  headless Firefox at 412 px width (`firefox --headless --screenshot`).
 - Cached status: Premiumize + TorBox asked directly. RD / AllDebrid / Debrid-Link removed their
   cache-check endpoints (late 2024), so their flags come from Orion (`stream.access.<service>`),
   optionally refreshed with Orion `mode=debrid action=lookup` ("Orion fresh cache lookup").
@@ -86,7 +93,8 @@ opens the plugin browser; DebridFlix is the first entry.
   request; the server applies it per request (`i18n.use_language`, contextvar; thread pools via `run_in_context`).
   `audio_languages@nl` / `subtitle_languages@nl` (default nl,en) override the plain keys while the language is Dutch.
   Translate module-level tables at render time, never at import. Rows use flags (`watchlist`, `search`), not titles.
-- Audio pref `en,de` (sort + player picks track via `pick_track`), subtitles `de,en`. "DL" tag = German+English,
+- Audio pref `de,en` while the interface is German (`audio_languages@de`; end users are German and want the dub),
+  else `en,de` (sort + player picks track via `pick_track`), subtitles `de,en` (skipped when the audio is German). "DL" tag = German+English,
   but not "WEB-DL". Verified on box: 6-track file (RU/UK/EN) switched to EN.
 - Subtitles: `core/subtitles.Subtitles` = OpenSubtitles.com (key) + keyless backup `StremioSubtitles`
   (opensubtitles-v3.strem.io, used when no key / error / nothing in wanted langs; fewer DE subs). Player also lists
@@ -99,7 +107,19 @@ opens the plugin browser; DebridFlix is the first entry.
   do not -> use `ui.common.point()` / `scale()`.
 - Enigma2 exec()s non-bound-method entries in `onLayoutFinish`: never append a lambda there.
 - Trakt apps made since Oct 2026 have no client secret; the device flow sends it only if set.
-- Home "cached only" = one Orion search per title (first 18 per row, 12 h disk cache).
+- Home "cached only" (YELLOW; German box has a 3rd step "cached with German audio") = one search per title, first 18 per
+  row, 12 h result in the data cache, shared by both steps. Uses the normal source: Orion when the user key is set
+  (the search is the same one the title opens with, so opening it afterwards is free), Torrentio only without it.
+- Caches: `cache_dir` (/tmp = RAM on the box, no HDD): TMDB JSON capped 10 MB, posters 25 MB; `store_dir` (auto =
+  /home/root/.cache/debridflix on flash, else cache_dir) holds Orion findings, compact (~200 B/stream), capped 5 MB.
+  Oldest files go first (`cache.prune_dir`, at start + every 50 writes). Orion lifetimes: 7 days for titles older than
+  last year, 1 day for newer, 6 h for "nothing found" (`orion.TTL_*`).
+- `hide_unplayable` (device limits) is off by default; on for the user's sf8008 (Wi-Fi, Full HD TV).
+- Trakt rows only while `Trakt.usable()`: linked and not refused (401/403 sets `broken`). A failing watchlist row is
+  removed on the box and in the TV app (`row` route answers `hide: true`), never shown as an error.
+- Torrentio flags: TorrentGalaxy/EXT entries list 20+ flags = subtitle languages, so >4 flags are ignored
+  (`MAX_AUDIO_FLAGS`); release-name tags still count. Torrentio has no German trackers: Interstellar = 5 German of 500,
+  all too big for the box limits. German dubs really need Orion (user key).
 - Teen rows (10-16, `Tmdb.teens`): TMDB discover, rated <= 12 in NL *and* DE (one country's TMDB rating alone let
   Westworld through), teen genres, no horror/thriller/crime/romance/drama(TV), no "adult animation" keyword.
   First rows in the TV app (`rows(teens_first=True)`), last of the general rows on the box. ~12 requests, cached 24 h.

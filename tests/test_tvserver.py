@@ -138,7 +138,7 @@ class TvServerTest(unittest.TestCase):
         self.assertEqual(set(en), set(de))
         _s, _h, config = self.get("api/config")
         self.assertEqual((config["language"], config["audio"], config["subtitles"], config["subtitle_auto"]),
-                         ("de", ["en", "de"], ["de", "en"], True))
+                         ("de", ["de", "en"], ["de", "en"], True))
 
     def test_server_follows_setting(self):
         # App.tv_server_sync starts the server when tv_server is on and stops it when it is off
