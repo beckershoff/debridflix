@@ -1,0 +1,77 @@
+/* 1920x1080, dark, same look as the box plugin (DebridFlix/ui/home.py). Few elements: the 2015 TV is slow. */
+html, body { margin: 0; padding: 0; width: 1920px; height: 1080px; overflow: hidden; background: #141414;
+             color: #fff; font-family: "SamsungOne", "Tizen", sans-serif; }
+body.playing { background: transparent; }
+body.playing #ui { display: none; }
+#av-player { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; z-index: 0; }
+#ui { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; z-index: 1; background: #141414; }
+.screen { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+.grey { color: #aaa; }
+.red { color: #e50914; }
+
+/* header */
+.brand { position: absolute; left: 60px; top: 28px; font-size: 46px; color: #e50914; }
+.brand img { width: 80px; height: 80px; vertical-align: middle; margin-right: 18px; }
+.hint { position: absolute; right: 60px; top: 44px; font-size: 24px; color: #aaa; }
+
+/* home hero */
+.hero-title { position: absolute; left: 60px; top: 120px; width: 1300px; font-size: 54px; white-space: nowrap; overflow: hidden; }
+.hero-meta { position: absolute; left: 60px; top: 192px; font-size: 28px; color: #aaa; }
+.hero-overview { position: absolute; left: 60px; top: 240px; width: 1300px; height: 150px; font-size: 27px; line-height: 37px; overflow: hidden; }
+.status { position: absolute; right: 60px; top: 120px; width: 440px; font-size: 26px; color: #aaa; text-align: right; white-space: pre-line; }
+
+/* poster rows */
+.row-title { position: absolute; left: 60px; font-size: 30px; }
+.row { position: absolute; left: 60px; height: 244px; width: 1860px; }
+.cell { position: absolute; top: 0; width: 154px; height: 231px; background: #262626; color: #aaa; font-size: 22px;
+        text-align: center; overflow: hidden; }
+.cell img { width: 154px; height: 231px; display: block; }
+.cell .label { position: absolute; left: 6px; right: 6px; top: 90px; }
+.cell.focus { outline: 6px solid #e50914; }
+
+/* detail */
+.poster-large { position: absolute; left: 60px; top: 60px; width: 342px; height: 513px; background: #262626; }
+.detail-title { position: absolute; left: 450px; top: 60px; width: 1400px; font-size: 54px; }
+.detail-meta { position: absolute; left: 450px; top: 136px; width: 1400px; font-size: 28px; color: #aaa; }
+.detail-overview { position: absolute; left: 450px; top: 186px; width: 1400px; height: 260px; font-size: 27px; line-height: 37px; overflow: hidden; }
+.menu { position: absolute; left: 450px; top: 480px; width: 1400px; height: 520px; overflow: hidden; }
+.menu .item { height: 52px; line-height: 52px; font-size: 32px; padding: 0 20px; white-space: nowrap; overflow: hidden; }
+.menu .item.focus { background: #e50914; }
+.detail-status { position: absolute; left: 450px; top: 1010px; font-size: 26px; color: #aaa; }
+
+/* streams */
+.streams-title { position: absolute; left: 60px; top: 30px; width: 1800px; font-size: 44px; white-space: nowrap; overflow: hidden; }
+.streams-status { position: absolute; left: 60px; top: 95px; width: 1800px; font-size: 26px; color: #aaa; }
+.stream-list { position: absolute; left: 60px; top: 150px; width: 1800px; height: 860px; overflow: hidden; }
+.stream { position: relative; height: 84px; border-bottom: 1px solid #222; }
+.stream.focus { background: #3a0a0d; outline: 3px solid #e50914; }
+.stream span { position: absolute; top: 6px; font-size: 30px; white-space: nowrap; overflow: hidden; }
+.stream .name { top: 48px; left: 15px; width: 1760px; font-size: 22px; color: #aaa; }
+.badge-cached { color: #46d369; } .badge-maybe { color: #e5a00d; } .badge-none { color: #888; }
+.streams-hint { position: absolute; left: 0; width: 1920px; top: 1030px; text-align: center; font-size: 24px; color: #aaa; }
+
+/* search box */
+.search { position: absolute; left: 560px; top: 420px; width: 800px; padding: 30px; background: #262626; }
+.search div { font-size: 30px; margin-bottom: 16px; }
+.search input { width: 760px; font-size: 40px; padding: 10px 18px; }
+
+/* player */
+#subtitle { position: absolute; left: 60px; right: 60px; bottom: 70px; z-index: 5; text-align: center; font-size: 46px;
+            color: #fff; text-shadow: 0 0 6px #000, 2px 2px 3px #000; white-space: pre-line; display: none; }
+body.playing #subtitle { display: block; }
+#osd { position: absolute; left: 0; right: 0; bottom: 0; height: 170px; z-index: 6; background: rgba(0, 0, 0, 0.75);
+       padding: 24px 60px; box-sizing: border-box; display: none; }
+#osd .title { font-size: 34px; }
+#osd .time { font-size: 28px; color: #ccc; margin-top: 10px; }
+#osd .bar { height: 8px; background: #444; margin-top: 14px; }
+#osd .bar div { height: 8px; background: #e50914; width: 0; }
+#osd .hint { position: static; font-size: 22px; margin-top: 12px; }
+.overlay-menu { position: absolute; right: 60px; top: 60px; width: 900px; max-height: 900px; overflow: hidden; z-index: 7;
+                background: rgba(20, 20, 20, 0.95); padding: 20px 0; }
+.overlay-menu .head { font-size: 34px; padding: 0 24px 12px; color: #e50914; }
+.overlay-menu .item { height: 52px; line-height: 52px; font-size: 30px; padding: 0 24px; white-space: nowrap; overflow: hidden; }
+.overlay-menu .item.focus { background: #e50914; }
+.lang-menu { top: 110px; width: 480px; }
+
+#toast { position: absolute; left: 360px; right: 360px; top: 440px; z-index: 9; background: rgba(30, 30, 30, 0.96);
+         border: 2px solid #e50914; padding: 30px; font-size: 32px; text-align: center; white-space: pre-line; display: none; }

@@ -289,5 +289,6 @@ class HomeScreen(Screen, Async):
     def setupClosed(self, *_args):
         from .common import enigma_locale
         self.app.apply_language(enigma_locale())  # the language may have changed in Setup
+        self.app.tv_server_sync()  # TV app server switched on/off in Setup
         search = [r for r in self.rows if r["search"]]
         self.buildRows(keep=search[0] if search else None)

@@ -72,7 +72,8 @@ class DeviceLimits(object):
         elif quality == "any":
             quality = ""
         mbps = settings.get("max_bitrate") or "any"
-        return cls(quality, 0 if mbps == "any" else float(mbps), detected.get("av1", True), detected.get("dv", True))
+        codec = lambda key: {"yes": True, "no": False}.get(settings.get("allow_" + key), detected.get(key, True))
+        return cls(quality, 0 if mbps == "any" else float(mbps), codec("av1"), codec("dv"))
 
     @staticmethod
     def mbps(stream, runtime_min, is_show=False):

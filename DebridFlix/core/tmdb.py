@@ -6,6 +6,18 @@ BASE = "https://api.themoviedb.org/3"
 IMAGE = "https://image.tmdb.org/t/p/"
 
 
+# Teen rows (Tmdb.teens): TMDB genre ids; ratings = (country, allowed certifications, pages to read)
+ADULT_ANIMATION = 161919  # TMDB keyword
+TEENS = {
+    "movie": {"genres": "12|14|878|10751|16",            # adventure, fantasy, sci-fi, family, animation
+              "without": "27|53|80|10749|10752|99",       # horror, thriller, crime, romance, war, documentary
+              "votes": 300, "ratings": (("NL", "9|12", 3), ("DE", "6|12", 10))},
+    "tv": {"genres": "10759|10765|10751|16",              # action & adventure, sci-fi & fantasy, family, animation
+           "without": "18|80|99|10764|10767|10763|10766|10762|9648",  # drama, crime, docs, reality, talk, news, soap, kids, mystery
+           "votes": 100, "ratings": (("NL", "6|9|12", 4), ("DE", "0|6|12", 8))},
+}
+
+
 class TmdbError(Exception):
     pass
 
@@ -71,6 +83,26 @@ class Tmdb(object):
 
     def discover(self, kind, genre_id):
         return self._list(self._get("/discover/%s" % self._path(kind), with_genres=genre_id, sort_by="popularity.desc"), kind)
+
+    def teens(self, kind):
+        """Popular titles for ages 10-16: age rating at most 12 in the Netherlands AND in Germany (one country's
+        TMDB rating alone lets through e.g. Westworld), teen-friendly genres, no horror/thriller/crime/romance,
+        no adult animation. TMDB order of the first country; the second only confirms."""
+        rule = TEENS[self._path(kind)]
+        lists = []
+        for country, ratings, pages in rule["ratings"]:
+            found = []
+            for page in range(1, pages + 1):
+                reply = self._get("/discover/%s" % self._path(kind), ttl=86400, sort_by="popularity.desc",
+                                  include_adult="false", certification_country=country, certification=ratings,
+                                  with_genres=rule["genres"], without_genres=rule["without"], without_keywords=ADULT_ANIMATION,
+                                  page=page, **{"vote_count.gte": rule["votes"]})
+                found += reply.get("results") or []
+                if page >= (reply.get("total_pages") or 0):
+                    break
+            lists.append(found)
+        confirmed = set(r.get("id") for r in lists[1])
+        return self._list({"results": [r for r in lists[0] if r.get("id") in confirmed]}, kind)
 
     def search(self, query):
         return self._list(self._get("/search/multi", ttl=3600, query=query, include_adult="false"))

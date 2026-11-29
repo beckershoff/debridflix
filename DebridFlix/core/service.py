@@ -36,6 +36,7 @@ class App(object):
         self.subs = Subtitles(self.s, self.log)
         self.browse_cached_only = False
         self._detected = None
+        self.tv_server = None
         self.last_hidden = {}  # reason -> count, from the last find_streams()
 
     # --- helpers --------------------------------------------------------
@@ -71,6 +72,22 @@ class App(object):
             missing.append(_("at least one debrid service"))
         return missing
 
+    def tv_server_sync(self):
+        """Start or stop the server for the Samsung TV app to match the tv_server setting."""
+        from .tvserver import TvServer
+        want = bool(self.s.get("tv_server"))
+        if want and self.tv_server is None:
+            server = TvServer(self)
+            try:
+                server.start()
+                self.tv_server = server
+            except OSError as err:
+                self.log("tvserver", "start failed", str(err))
+        elif not want and self.tv_server is not None:
+            self.tv_server.stop()
+            self.tv_server = None
+        return self.tv_server
+
     def apply_language(self, system_locale=""):
         """Interface language from the setting; 'auto' follows Enigma2's menu language (e.g. 'de_DE')."""
         i18n.set_language(i18n.resolve(self.s.get("ui_language"), system_locale))
@@ -86,10 +103,16 @@ class App(object):
                             self.s.get("filter_audio"), self.s.get("filter_language"), self.s.list("audio_languages"))
 
     # --- catalogue ------------------------------------------------------
-    def rows(self):
-        """Row definitions: [(title, loader)]. Loaders run in a worker thread."""
+    def teen_rows(self):
         t = self.tmdb
-        rows = []
+        return [(_("Teens (10-16) - Movies"), lambda: t.teens("movie")),
+                (_("Teens (10-16) - Series"), lambda: t.teens("show"))]
+
+    def rows(self, teens_first=False):
+        """Row definitions: [(title, loader)]. Loaders run in a worker thread.
+        Teen rows: first in the TV app (the children's app), after the general rows on the box."""
+        t = self.tmdb
+        rows = self.teen_rows() if teens_first else []
         if self.trakt.configured():
             rows.append((_("My watchlist - Movies"), lambda: self.watchlist_items("movie")))
             rows.append((_("My watchlist - Series"), lambda: self.watchlist_items("show")))
@@ -101,7 +124,7 @@ class App(object):
             (_("Top rated movies"), lambda: t.top_rated("movie")),
             (_("Top rated series"), lambda: t.top_rated("show")),
         ]
-        return rows
+        return rows if teens_first else rows + self.teen_rows()
 
     def genre_rows(self):
         rows = []
@@ -122,14 +145,14 @@ class App(object):
                 return dict(entry, overview="", rating=0, poster="", backdrop="")
 
         with ThreadPoolExecutor(max_workers=6) as pool:
-            return list(pool.map(enrich, entries))
+            return list(pool.map(i18n.run_in_context(enrich), entries))
 
     def load_row(self, loader):
         items = loader()
         if self.browse_cached_only:
             items = items[:18]
             with ThreadPoolExecutor(max_workers=6) as pool:
-                flags = list(pool.map(self.title_cached, items))
+                flags = list(pool.map(i18n.run_in_context(self.title_cached), items))
             items = [i for i, flag in zip(items, flags) if flag]
         return items
 

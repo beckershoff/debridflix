@@ -1,12 +1,17 @@
-"""Interface language (English / German) and language-code helpers.
+"""Interface language (English / German / Dutch) and language-code helpers.
 
-Strings are written in English in the code and wrapped in _(); German lives in i18n_de.DE.
-tests/test_core checks that every _("...") literal in the package has a German entry.
+Strings are written in English in the code and wrapped in _(); German lives in i18n_de.DE, Dutch in
+i18n_nl.NL. tests/test_core checks that every _("...") literal in the package has an entry in both.
+The TV server answers each request in the language the TV asks for (use_language), without changing
+the box's own language (set_language).
 """
+import contextlib
+import contextvars
 import re
 
-LANGUAGES = ("en", "de")
+LANGUAGES = ("en", "de", "nl")
 _current = "en"
+_request = contextvars.ContextVar("debridflix_language", default=None)
 
 
 def set_language(code):
@@ -15,18 +20,38 @@ def set_language(code):
 
 
 def language():
-    return _current
+    return _request.get() or _current
+
+
+@contextlib.contextmanager
+def use_language(code):
+    """Language for this thread/context only (TV server requests). Unknown codes keep the current one."""
+    token = _request.set(code if code in LANGUAGES else None)
+    try:
+        yield
+    finally:
+        _request.reset(token)
+
+
+def run_in_context(fn):
+    """Wrap fn for a worker thread so it sees the caller's request language."""
+    ctx = contextvars.copy_context()
+    return lambda *args: ctx.copy().run(fn, *args)
 
 
 def _(text):
-    if _current == "de":
+    lang = language()
+    if lang == "de":
         from .i18n_de import DE
         return DE.get(text, text)
+    if lang == "nl":
+        from .i18n_nl import NL
+        return NL.get(text, text)
     return text
 
 
 def resolve(setting, system_locale=""):
-    """setting: 'auto' | 'en' | 'de'; system_locale: Enigma2's OSD language, e.g. 'de_DE'."""
+    """setting: 'auto' | 'en' | 'de' | 'nl'; system_locale: Enigma2's OSD language, e.g. 'de_DE'."""
     if setting in LANGUAGES:
         return setting
     code = str(system_locale or "").lower()[:2]
@@ -37,7 +62,7 @@ def tmdb_locale(setting):
     """TMDB metadata language; 'auto' follows the interface language."""
     if setting and setting != "auto":
         return setting
-    return "de-DE" if _current == "de" else "en-US"
+    return {"de": "de-DE", "nl": "nl-NL"}.get(language(), "en-US")
 
 
 # ISO 639-1/-2 and English names -> 2-letter code (audio tracks report 'eng', 'ger', 'deu', 'English', ...)

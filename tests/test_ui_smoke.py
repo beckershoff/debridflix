@@ -73,7 +73,7 @@ mod("Components.config", ConfigSelection=Cfg, ConfigText=Cfg, ConfigYesNo=Cfg, g
 mod("Screens.Screen", Screen=Screen); mod("Screens.MessageBox", MessageBox=MessageBox)
 mod("Screens.ChoiceBox", ChoiceBox=type("ChoiceBox", (), {})); mod("Screens.VirtualKeyBoard", VirtualKeyBoard=type("VirtualKeyBoard", (), {}))
 mod("Screens.InfoBar", MoviePlayer=MoviePlayer); mod("Tools.LoadPixmap", LoadPixmap=lambda p: "PIX:" + p)
-mod("Plugins.Plugin", PluginDescriptor=type("PluginDescriptor", (), {"WHERE_PLUGINMENU": 1, "WHERE_EXTENSIONSMENU": 2, "__init__": lambda self, **k: None}))
+mod("Plugins.Plugin", PluginDescriptor=type("PluginDescriptor", (), {"WHERE_PLUGINMENU": 1, "WHERE_EXTENSIONSMENU": 2, "WHERE_SESSIONSTART": 3, "__init__": lambda self, **k: None}))
 
 from DebridFlix.core import http
 from DebridFlix.core.settings import Settings
@@ -116,7 +116,7 @@ class UiSmoke(unittest.TestCase):
 
     def test_full_flow(self):
         from DebridFlix import plugin
-        self.assertEqual(len(plugin.Plugins()), 1)
+        self.assertEqual(len(plugin.Plugins()), 2)  # menu entry + TV server start hook
         from DebridFlix.ui.home import HomeScreen, COLS
         home = self.session.open(HomeScreen, self.app); act = home["actions"]
         self.assertEqual([r["title"] for r in home.rows][:3], ["My watchlist - Movies", "My watchlist - Series", "Trending movies"])

@@ -59,6 +59,8 @@ opens the plugin browser; DebridFlix is the first entry.
         player.py          MoviePlayer subclass, SRT overlay (BLUE), Trakt watched at >=80%
         setup.py           ConfigListScreen + DeviceAuthScreen (RD / AllDebrid / Trakt codes)
         pair.py            QR screen for phone pairing
+    tv-app/              Samsung Tizen web app (ES5) + build.py (sign + install via sdb)
+    router/              OpenWrt service for core/tvserver.py: deploy.sh, procd init script, README
     tests/  build.py  CLAUDE.md
 
 ## Decisions already made (with the user)
@@ -78,8 +80,11 @@ opens the plugin browser; DebridFlix is the first entry.
 - Device limits (`core/device.py`): max resolution from the TV EDID (`/proc/stb/video/videomode_preferred`), no AV1 /
   DV-only on HiSilicon, max est. bitrate (default 15 Mbit/s: user box is on Wi-Fi, ~17 measured). Applied in
   `find_streams` before Torrentio balancing. User box: Hi3798MV200 + Full HD TV.
-- i18n: `core/i18n.py` + `i18n_de.py` (EN/DE). `ui_language` auto = Enigma2 `config.osd.language` (user's box: German).
-  Every user string in `_()`; `test_german_translation_complete` enforces DE coverage + matching %-specs.
+- i18n: `core/i18n.py` + `i18n_de.py` + `i18n_nl.py` (EN/DE/NL). `ui_language` auto = Enigma2 `config.osd.language` (user's box: German).
+  Every user string in `_()`; `test_german_translation_complete` enforces DE + NL coverage + matching %-specs.
+  TV app: own language (GREEN on home, localStorage, default Dutch - the user's kids use it), sent as `lang=` with every
+  request; the server applies it per request (`i18n.use_language`, contextvar; thread pools via `run_in_context`).
+  `audio_languages@nl` / `subtitle_languages@nl` (default nl,en) override the plain keys while the language is Dutch.
   Translate module-level tables at render time, never at import. Rows use flags (`watchlist`, `search`), not titles.
 - Audio pref `en,de` (sort + player picks track via `pick_track`), subtitles `de,en`. "DL" tag = German+English,
   but not "WEB-DL". Verified on box: 6-track file (RU/UK/EN) switched to EN.
@@ -95,6 +100,13 @@ opens the plugin browser; DebridFlix is the first entry.
 - Enigma2 exec()s non-bound-method entries in `onLayoutFinish`: never append a lambda there.
 - Trakt apps made since Oct 2026 have no client secret; the device flow sends it only if set.
 - Home "cached only" = one Orion search per title (first 18 per row, 12 h disk cache).
+- Teen rows (10-16, `Tmdb.teens`): TMDB discover, rated <= 12 in NL *and* DE (one country's TMDB rating alone let
+  Westworld through), teen genres, no horror/thriller/crime/romance/drama(TV), no "adult animation" keyword.
+  First rows in the TV app (`rows(teens_first=True)`), last of the general rows on the box. ~12 requests, cached 24 h.
+- Samsung TV app (`tv-app/`, 2015 Tizen: no ECDSA TLS) talks to `core/tvserver.py` (port 8766, `/t/<tv_token>/`).
+  The server runs on the box (Setup) or standalone on an OpenWrt router (`router/`, `python3 -m DebridFlix.core.tvserver`),
+  which the user prefers: the router is wired, the box is on Wi-Fi. Off the box the TV limits come from the JSON
+  (`max_resolution`, `allow_av1`/`allow_dv` = no). The internet line is ~25 Mbit/s.
 
 ## Known risks - check these first on the box
 

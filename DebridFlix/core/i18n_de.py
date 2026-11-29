@@ -4,6 +4,17 @@
 DE = {
     "Browse and play movies and series from your debrid services": "Filme und Serien über deine Debrid-Dienste finden und abspielen",
 
+    # --- Samsung TV app (core/tvserver.py) ---
+    "Samsung TV app server (port 8766)": "Server für die Samsung-TV-App (Port 8766)",
+    "OK Details    RED Search    GREEN Language    RETURN Exit": "OK Details    ROT Suche    GRÜN Sprache    ZURÜCK Beenden",
+    "Language": "Sprache",
+    "Season %d - RETURN goes back to the seasons": "Staffel %d - ZURÜCK führt zu den Staffeln",
+    "OK Play    RETURN Back": "OK Abspielen    ZURÜCK Zurück",
+    "BLUE Subtitles    LEFT/RIGHT 10 s    REW/FF 1 min    RETURN Back":
+        "BLAU Untertitel    LINKS/RECHTS 10 s    SPULEN 1 Min.    ZURÜCK Zurück",
+    "The DebridFlix server does not answer. Is the sat box or router switched on (not in deep standby)?":
+        "Der DebridFlix-Server antwortet nicht. Sind Sat-Box bzw. Router eingeschaltet (nicht im Deep Standby)?",
+
     # --- debrid services ---
     "Transfer created on Premiumize": "Transfer bei Premiumize angelegt",
     "Added to TorBox": "Zu TorBox hinzugefügt",
@@ -54,6 +65,8 @@ DE = {
     "Popular movies": "Beliebte Filme",
     "Popular series": "Beliebte Serien",
     "Top rated movies": "Bestbewertete Filme",
+    "Teens (10-16) - Movies": "Teenager (10-16) - Filme",
+    "Teens (10-16) - Series": "Teenager (10-16) - Serien",
     "Top rated series": "Bestbewertete Serien",
     "Movies - %s": "Filme - %s",
     "Series - %s": "Serien - %s",
@@ -180,7 +193,7 @@ DE = {
     "bitrate": "Bitrate",
 
     # --- setup fields (core/settings.py SETUP_FIELDS) ---
-    "Language / Sprache": "Sprache / Language",
+    "Language / Sprache / Taal": "Sprache / Language / Taal",
     "Preferred audio languages": "Bevorzugte Audiosprachen",
     "TMDB API key (v3)": "TMDB-API-Schlüssel (v3)",
     "Metadata language": "Sprache der Titel und Beschreibungen",
@@ -215,6 +228,7 @@ DE = {
     "any": "alle",
     "English": "English",
     "Deutsch": "Deutsch",
+    "Nederlands": "Nederlands",
     "Orion": "Orion",
     "Torrentio": "Torrentio",
     "4K": "4K",

@@ -1,0 +1,6 @@
+tools/
+dist/
+keys.local.json
+spike/test_url.js
+*.p12
+*.wgt

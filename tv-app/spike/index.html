@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>DebridFlix Test</title>
+<script src="$WEBAPIS/webapis/webapis.js"></script>
+<style>
+  body { margin: 0; width: 1920px; height: 1080px; background: #141414; color: #eee; font-family: sans-serif; overflow: hidden; }
+  #log { position: absolute; left: 80px; top: 60px; width: 1760px; font-size: 30px; line-height: 44px; z-index: 2; }
+  h1 { color: #e50914; font-size: 48px; margin: 0 0 20px 0; }
+  .ok { color: #46d369; } .fail { color: #ff6b6b; } .info { color: #aaa; }
+  #av-player { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; z-index: 1; }
+</style>
+</head>
+<body>
+<object id="av-player" type="application/avplayer"></object>
+<div id="log"><h1>DebridFlix Test</h1></div>
+<script src="test_url.js"></script>
+<script src="spike.js"></script>
+</body>
+</html>

@@ -19,6 +19,22 @@ def main(session, **kwargs):
     session.open(HomeScreen, app)
 
 
+def sessionstart(reason, session=None, **kwargs):
+    """Enigma2 start: run the server for the Samsung TV app if it is switched on in Setup."""
+    if reason != 0:
+        return
+    try:
+        from .core.settings import Settings
+        if not Settings().get("tv_server"):
+            return
+        from .ui.common import enigma_locale
+        app = get_app()
+        app.apply_language(enigma_locale())
+        app.tv_server_sync()
+    except Exception as err:
+        print("[DebridFlix] TV server not started: %s" % err)
+
+
 def Plugins(**kwargs):
     # read once by Enigma2 at startup: use the language setting / box language already here
     from .core.i18n import _, resolve, set_language
@@ -29,4 +45,5 @@ def Plugins(**kwargs):
     except Exception:
         pass
     return [PluginDescriptor(name="DebridFlix", description=_("Browse and play movies and series from your debrid services"),
-                             where=[PluginDescriptor.WHERE_PLUGINMENU, PluginDescriptor.WHERE_EXTENSIONSMENU], icon="plugin.png", fnc=main)]
+                             where=[PluginDescriptor.WHERE_PLUGINMENU, PluginDescriptor.WHERE_EXTENSIONSMENU], icon="plugin.png", fnc=main),
+            PluginDescriptor(where=PluginDescriptor.WHERE_SESSIONSTART, fnc=sessionstart)]

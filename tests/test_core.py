@@ -231,6 +231,17 @@ class CoreTest(unittest.TestCase):
             self.assertEqual(device.detect()["max_quality"], "hd4k")
         self.assertEqual(device.detect()["max_quality"], "")  # off-box: unknown = no limit
 
+    def test_device_codec_override(self):
+        # router relay: no /proc/stb, so detection says "anything goes"; the TV's limits come from the settings
+        from DebridFlix.core.device import DeviceLimits
+        off_box = {"max_quality": "", "av1": True, "dv": True}
+        self.s.update({"hide_unplayable": True, "max_resolution": "hd1080", "allow_av1": "no", "allow_dv": "no"})
+        lim = DeviceLimits.from_settings(self.s, off_box)
+        self.assertEqual((lim.max_quality, lim.av1, lim.dv), ("hd1080", False, False))
+        self.s.update({"allow_av1": "yes", "allow_dv": "auto"})
+        lim = DeviceLimits.from_settings(self.s, {"av1": False, "dv": False})
+        self.assertEqual((lim.av1, lim.dv), (True, False))
+
     def test_device_limits_hide_unplayable(self):
         from DebridFlix.core.device import DeviceLimits
         self.s.update({"hide_unplayable": True, "max_resolution": "auto", "max_bitrate": "15"})
@@ -265,9 +276,10 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(self.app.last_hidden, {"resolution": 1, "AV1": 1})
 
     def test_german_translation_complete(self):
-        # every _("...") literal, setup label, choice label and hint has a German text with the same placeholders
+        # every _("...") literal, setup label, choice label and hint has a German and a Dutch text with the same placeholders
         import ast, glob, re
         from DebridFlix.core.i18n_de import DE
+        from DebridFlix.core.i18n_nl import NL
         from DebridFlix.core.settings import SETUP_FIELDS, CHOICE_LABELS
         from DebridFlix.core.pairing import HELP
         root = os.path.join(os.path.dirname(__file__), "..", "DebridFlix")
@@ -280,16 +292,18 @@ class CoreTest(unittest.TestCase):
         wanted |= set(f[0] for f in SETUP_FIELDS) | set(CHOICE_LABELS.values())
         wanted |= set(h for h in HELP.values() if not re.match(r"^[a-z.-]+\.(org|com|me|app)\b", h))
         wanted |= {"resolution", "AV1", "Dolby Vision", "bitrate"}
-        self.assertEqual(sorted(w for w in wanted if w not in DE), [])
         spec = re.compile(r"%[-#0 +]*\d*(?:\.\d+)?[sdif%]")
-        for en, de in DE.items():
-            self.assertEqual(spec.findall(en), spec.findall(de), en)
-        self.assertEqual(sorted(k for k in DE if k not in wanted), [])  # no stale entries
+        for table in (DE, NL):
+            self.assertEqual(sorted(w for w in wanted if w not in table), [])
+            for en, text in table.items():
+                self.assertEqual(spec.findall(en), spec.findall(text), en)
+            self.assertEqual(sorted(k for k in table if k not in wanted), [])  # no stale entries
 
     def test_language_switch_and_helpers(self):
         from DebridFlix.core import i18n
         self.assertEqual(i18n.resolve("auto", "de_DE"), "de")
-        self.assertEqual(i18n.resolve("auto", "nl_NL"), "en")
+        self.assertEqual(i18n.resolve("auto", "nl_NL"), "nl")
+        self.assertEqual(i18n.resolve("auto", "fr_FR"), "en")
         self.assertEqual(i18n.resolve("en", "de_DE"), "en")
         self.s.set("ui_language", "auto")
         try:
@@ -304,6 +318,47 @@ class CoreTest(unittest.TestCase):
         finally:
             i18n.set_language("en")
         self.assertEqual(i18n._("Trending movies"), "Trending movies")
+
+    def test_teen_rows(self):
+        # ages 10-16: only titles rated <= 12 in BOTH the Netherlands and Germany, in the Dutch popularity order
+        def discover(url, params, data, body):
+            if params["certification_country"] == "NL":
+                return {"total_pages": 1, "results": [{"id": 1, "title": "Harry"}, {"id": 2, "title": "Westworld"},
+                                                      {"id": 3, "title": "Spider-Man"}]}
+            return {"total_pages": 1, "results": [{"id": 3, "title": "Spider-Man"}, {"id": 1, "title": "Harry"}]}
+        self.fake.on("GET", "/discover/movie", discover)
+        self.assertEqual([i["title"] for i in self.app.tmdb.teens("movie")], ["Harry", "Spider-Man"])
+        nl = [c[2] for c in self.fake.calls if c[2].get("certification_country") == "NL"][0]
+        self.assertEqual((nl["certification"], nl["include_adult"]), ("9|12", "false"))
+        self.assertIn("27", nl["without_genres"].split("|"))  # no horror
+        titles = [t for t, _l in self.app.rows()]
+        self.assertEqual(titles[-2:], ["Teens (10-16) - Movies", "Teens (10-16) - Series"])  # box: after the general rows
+        self.assertEqual(self.app.rows(teens_first=True)[0][0], "Teens (10-16) - Movies")  # TV app: first
+
+    def test_request_language_dutch(self):
+        # the TV server answers in the TV's language; the box keeps its own, worker threads follow the request
+        from DebridFlix.core import i18n
+        i18n.set_language("de")
+        try:
+            with i18n.use_language("nl"):
+                self.assertEqual(i18n._("Trending movies"), "Populaire films nu")
+                self.assertEqual(i18n.tmdb_locale("auto"), "nl-NL")
+                self.assertEqual(self.s.list("audio_languages"), ["nl", "en"])
+                self.assertEqual(self.s.list("subtitle_languages"), ["nl", "en"])
+                self.fake.on("GET", "themoviedb.org", {"id": 1, "title": "X"})
+                self.fake.on("GET", "api.trakt.tv", [{"movie": {"title": "X", "ids": {"tmdb": 1, "imdb": "tt1"}}}])
+                self.s.update({"trakt_client_id": "c", "trakt_access": "a", "trakt_expires": 2 ** 40})
+                self.app.watchlist_items("movie")   # TMDB lookups run in a thread pool
+                tmdb = [c for c in self.fake.calls if "themoviedb" in c[1]]
+                self.assertEqual(tmdb[-1][2]["language"], "nl-NL")
+                self.s.set("audio_languages", "nl")  # edited while Dutch: changes the Dutch value only
+            with i18n.use_language("xx"):           # unknown: the box language
+                self.assertEqual(i18n._("Trending movies"), "Filme im Trend")
+            self.assertEqual(self.s.list("audio_languages"), ["en", "de"])
+            with i18n.use_language("nl"):
+                self.assertEqual(self.s.list("audio_languages"), ["nl"])
+        finally:
+            i18n.set_language("en")
 
     def test_audio_languages_and_tracks(self):
         from DebridFlix.core.i18n import name_languages, audio_score, pick_track, lang_code

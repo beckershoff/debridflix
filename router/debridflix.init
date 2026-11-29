@@ -1,0 +1,15 @@
+#!/bin/sh /etc/rc.common
+# DebridFlix TV server (relay for the Samsung TV app) on OpenWrt - see router/README.md
+
+START=99
+USE_PROCD=1
+
+start_service() {
+	procd_open_instance
+	procd_set_param command /usr/bin/python3 -m DebridFlix.core.tvserver --config /etc/debridflix.json
+	procd_set_param env PYTHONPATH=/opt/debridflix
+	procd_set_param respawn 3600 5 0
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_close_instance
+}
