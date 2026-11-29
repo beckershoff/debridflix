@@ -24,6 +24,9 @@ DEFAULTS = {
     "orion_user_key": "",
     "orion_limit": "50",
     "orion_fresh_lookup": False,
+    # Usenet (German dubs): a Newznab indexer finds the NZB, Premiumize downloads it (core/usenet.py)
+    "nzb_url": "",
+    "nzb_key": "",
     # debrid services
     "pm_key": "",
     "rd_token": "", "rd_refresh": "", "rd_client_id": "", "rd_client_secret": "", "rd_expires": 0,
@@ -78,6 +81,8 @@ SETUP_FIELDS = [
     ("Orion user key", "orion_user_key", "text", None),
     ("Results per search", "orion_limit", "choice", ["20", "50", "100", "200"]),
     ("Orion fresh cache lookup (uses quota)", "orion_fresh_lookup", "bool", None),
+    ("Usenet indexer address (Newznab)", "nzb_url", "text", None),
+    ("Usenet indexer API key", "nzb_key", "text", None),
     ("Hide streams this box/TV cannot play well", "hide_unplayable", "bool", None),
     ("Samsung TV app server (port 8766)", "tv_server", "bool", None),
     ("Max resolution (auto = what the TV accepts)", "max_resolution", "choice", ["auto", "hd4k", "hd1080", "hd720", "any"]),

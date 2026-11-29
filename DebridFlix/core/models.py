@@ -68,6 +68,8 @@ class Stream(object):
         self.languages = kw.get("languages", [])
         self.source = kw.get("source", "")
         self.cached = kw.get("cached", {})  # provider key -> True / False / None (unknown)
+        self.kind = kw.get("kind", "torrent")  # "torrent" (magnet) or "usenet" (NZB from an indexer)
+        self.link = kw.get("link", "")         # usenet: the indexer's NZB download address
 
     @property
     def quality_label(self):
@@ -79,6 +81,10 @@ class Stream(object):
     def rank(self):
         return QUALITY_RANK.get(self.quality, 0)
 
+    @property
+    def usenet(self):
+        return self.kind == "usenet"
+
     def cached_on(self, keys):
         return [k for k in keys if self.cached.get(k)]
 
@@ -88,7 +94,7 @@ class Stream(object):
 
 
 COMPACT_FIELDS = ("name", "hash", "size", "seeds", "quality", "video_codec", "channels", "audio_codec",
-                  "languages", "source", "cached")
+                  "languages", "source", "cached", "kind", "link")
 
 
 def stream_to_dict(stream):
@@ -106,7 +112,7 @@ def stream_from_dict(data):
     kw["cached"] = dict(kw.get("cached") or {})  # a fresh dict: find_streams fills it per search
     kw["languages"] = list(kw.get("languages") or [])
     kw["id"] = (kw.get("hash") or "")[:8]
-    kw["magnet"] = build_magnet(kw.get("hash") or "", kw.get("name") or "")
+    kw["magnet"] = build_magnet(kw["hash"], kw.get("name") or "") if kw.get("hash") else ""
     return Stream(**kw)
 
 
@@ -162,7 +168,7 @@ class StreamFilter(object):
         self.language = language
 
     def match(self, stream, provider_keys):
-        if self.cached_only and not (stream.cached_on(provider_keys) or stream.maybe_on(provider_keys)):
+        if self.cached_only and not (stream.cached_on(provider_keys) or stream.maybe_on(provider_keys) or stream.usenet):
             return False
         if self.resolution != "any" and stream.quality != self.resolution:
             return False
@@ -174,12 +180,15 @@ class StreamFilter(object):
 
     def apply(self, streams, provider_keys):
         result = [s for s in streams if self.match(s, provider_keys)]
-        # cached anywhere first, then "maybe" (unknown cache state), then the rest; within a tier the preferred audio
-        # language (e.g. English, then German), then best quality
+        # cached anywhere (or Usenet) first, then "maybe" (unknown cache state), then the rest; within a tier the
+        # preferred audio language (e.g. German, then English), then instant before Usenet, then best quality
         from .i18n import audio_score
-        result.sort(key=lambda s: (2 if s.cached_on(provider_keys) else 1 if s.maybe_on(provider_keys) else 0,
+        # Usenet releases count as playable (Premiumize fetches them in a minute or two): a German Usenet release
+        # comes before an English cached torrent, but on equal language an instant (cached) stream wins
+        result.sort(key=lambda s: (2 if s.cached_on(provider_keys) or s.usenet else 1 if s.maybe_on(provider_keys) else 0,
                                    -audio_score(s.languages, self.audio_preference) if self.audio_preference else 0,
-                                   s.rank, float(s.seeds or 0) > 0, float(s.size or 0)), reverse=True)
+                                   bool(s.cached_on(provider_keys)), s.rank, float(s.seeds or 0) > 0, float(s.size or 0)),
+                    reverse=True)
         return result
 
 

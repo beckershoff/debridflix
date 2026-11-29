@@ -80,6 +80,15 @@ or write `/etc/enigma2/debridflix.json` over SSH:
 Trakt apps created since October 2026 get only a Client ID and no secret; that is all DebridFlix
 needs. Older apps can still fill in `trakt_client_secret`.
 
+## German dubs: Usenet
+
+German dubbed releases are rare on public torrent sites; most are posted to Usenet. With a
+Premiumize account and any Newznab Usenet indexer (for example a German one such as SceneNZBs),
+DebridFlix lists those releases too (blue "Usenet" badge). Press OK and Premiumize downloads the
+release from its own Usenet servers, usually within a minute or two, while the screen shows the
+progress; then it plays like any other stream. Enter the indexer's address and API key on the
+phone page (step "German releases (Usenet)") or in Setup.
+
 ## Languages
 
 Everything DebridFlix shows, including the phone setup page and the plugin's entry in the plugin

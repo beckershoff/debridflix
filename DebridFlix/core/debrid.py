@@ -23,6 +23,13 @@ class NotReady(ProviderError):
     """The torrent was accepted but is not downloaded yet."""
 
 
+class Pending(ProviderError):
+    """A Usenet download is running in the service's cloud; ask again (App.play) to follow it."""
+    def __init__(self, message, progress=0.0):
+        ProviderError.__init__(self, message)
+        self.progress = progress
+
+
 def _flatten_alldebrid(nodes, prefix=""):
     out = []
     for node in nodes or []:
@@ -42,6 +49,7 @@ class Provider(object):
     name = ""
     short = ""
     direct_check = False  # True: check_cached asks the service itself (no Orion needed to know the cache state)
+    usenet = False        # True: can download NZBs (usenet_start / transfer / transfer_link)
 
     def __init__(self, settings, log=None):
         self.s = settings
@@ -77,15 +85,18 @@ class Provider(object):
 class Premiumize(Provider):
     key, name, short = "premiumize", "Premiumize", "PM"
     direct_check = True
+    usenet = True
     BASE = "https://www.premiumize.me/api"
 
     def configured(self):
         return bool(self.s.get("pm_key"))
 
-    def _call(self, method, path, **fields):
+    def _call(self, method, path, files=None, **fields):
         fields["apikey"] = self.s.get("pm_key")
         if method == "GET":
             reply = self._http("GET", self.BASE + path, params=fields)
+        elif files:
+            reply = self._http("POST", self.BASE + path, params={"apikey": fields.pop("apikey")}, data=fields, files=files)
         else:
             reply = self._http("POST", self.BASE + path, data=fields)
         if not isinstance(reply, dict) or reply.get("status") != "success":
@@ -114,6 +125,37 @@ class Premiumize(Provider):
             raise NotReady(_("Premiumize: not cached, transfer started"))
         files = [{"name": c.get("path") or "", "size": c.get("size") or 0, "link": c.get("link") or c.get("stream_link")}
                  for c in reply.get("content") or []]
+        return self._pick(files, season, episode)["link"]
+
+    # --- Usenet: Premiumize downloads the NZB from its own Usenet servers -------------------
+    def usenet_start(self, nzb, filename):
+        """Uploads an NZB file; returns the transfer id."""
+        reply = self._call("POST", "/transfer/create", files={"src": (filename, nzb, "application/x-nzb")})
+        if not reply.get("id"):
+            raise ProviderError(_("Premiumize did not accept the NZB"))
+        return reply["id"]
+
+    def transfer(self, transfer_id):
+        """{status, progress, message, folder_id, file_id} of one transfer, or None when it is gone."""
+        for entry in self._call("GET", "/transfer/list").get("transfers") or []:
+            if entry.get("id") == transfer_id:
+                return entry
+        return None
+
+    def transfer_link(self, entry, season=None, episode=None):
+        """HTTPS link of the video in a finished transfer (single file, or the best file in its folder)."""
+        if entry.get("file_id"):
+            info = self._call("GET", "/item/details", id=entry["file_id"])
+            return info.get("link") or info.get("stream_link")
+        files, folders = [], [(entry.get("folder_id"), "")]
+        while folders and len(files) < 500:  # sub folders too (season packs, "Sample/")
+            folder, prefix = folders.pop(0)
+            for item in self._call("GET", "/folder/list", id=folder).get("content") or []:
+                name = prefix + str(item.get("name") or "")
+                if item.get("type") == "folder":
+                    folders.append((item.get("id"), name + "/"))
+                elif item.get("link"):
+                    files.append({"name": name, "size": item.get("size") or 0, "link": item["link"]})
         return self._pick(files, season, episode)["link"]
 
     def account(self):

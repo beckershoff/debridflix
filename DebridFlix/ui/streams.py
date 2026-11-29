@@ -1,5 +1,5 @@
 """Stream list with cached / resolution / audio / language filters and send-to-cloud."""
-from enigma import RT_HALIGN_LEFT, RT_HALIGN_RIGHT, RT_VALIGN_CENTER, eListboxPythonMultiContent, eServiceReference, gFont
+from enigma import RT_HALIGN_LEFT, RT_HALIGN_RIGHT, RT_VALIGN_CENTER, eListboxPythonMultiContent, eServiceReference, eTimer, gFont
 
 from Components.ActionMap import ActionMap
 from Components.Label import Label
@@ -8,7 +8,7 @@ from Components.MultiContent import MultiContentEntryText
 from Screens.ChoiceBox import ChoiceBox
 from Screens.Screen import Screen
 
-from ..core.debrid import NotReady
+from ..core.debrid import NotReady, Pending
 from ..core.models import AUDIO_CHOICES, RESOLUTION_CHOICES, channels_label, human_size
 from ..core.service import NotCached
 from .common import BG, GREY, Async, label, scale, screen
@@ -60,6 +60,10 @@ class StreamsScreen(Screen, Async):
         for name, _color in KEY_COLORS:
             self["key_" + name] = Label("")
         self["list"] = StreamList()
+        self.waiting = None  # the Usenet stream Premiumize is downloading; polled until it can play
+        self.waitTimer = eTimer()
+        self.waitTimer.callback.append(self.pollUsenet)
+        self.onClose.append(self.waitTimer.stop)
         self["actions"] = ActionMap(["OkCancelActions", "ColorActions", "MenuActions"], {
             "ok": self.keyOk, "cancel": self.close, "red": self.toggleCached, "green": self.cycleResolution,
             "yellow": self.cycleAudio, "blue": self.cycleLanguage, "menu": self.keySend}, -1)
@@ -90,7 +94,9 @@ class StreamsScreen(Screen, Async):
         for s in shown:
             on = s.cached_on(keys)
             maybe = s.maybe_on(keys)
-            if on:
+            if s.usenet:
+                badge, color = _("Usenet: ready in 1-2 min"), 0x6CB6FF
+            elif on:
                 badge, color = _("Cached: ") + " ".join(shorts[k] for k in on), 0x46D369
             elif maybe:
                 badge, color = _("Maybe: ") + " ".join(shorts[k] for k in maybe), 0xE5A00D
@@ -113,6 +119,7 @@ class StreamsScreen(Screen, Async):
         self["status"].setText(_("%s: %d of %d streams shown   |   %d cached on your services") % (
             self.app.stream_source().name, len(shown), len(self.streams), cached_total) +
             (_("   |   %d hidden: too much for this box/TV (%s)") % (hidden, ", ".join(sorted(_(r) for r in self.app.last_hidden))) if hidden else "") +
+            (_("   |   Usenet: %s") % self.app.last_usenet_error if self.app.last_usenet_error else "") +
             ("" if providers else _("   |   no debrid service configured")))
         self.updateKeys()
 
@@ -157,7 +164,15 @@ class StreamsScreen(Screen, Async):
         self["status"].setText(_("Getting the link..."))
         self.bg(lambda: self.app.play(stream, self.season, self.episode), self.resolved, lambda e: self.playFailed(stream, e))
 
+    def pollUsenet(self):
+        stream = self.waiting
+        if stream is None:
+            return
+        self.waitTimer.stop()
+        self.bg(lambda: self.app.play(stream, self.season, self.episode), self.resolved, lambda e: self.playFailed(stream, e))
+
     def resolved(self, result):
+        self.waiting = None
         self.busy = False
         url, provider = result
         self["status"].setText(_("Playing from %s") % provider.name)
@@ -167,6 +182,12 @@ class StreamsScreen(Screen, Async):
         self.session.open(DebridFlixPlayer, sref, self.app, self.item, self.season, self.episode)
 
     def playFailed(self, stream, error):
+        if isinstance(error, Pending):  # Usenet: Premiumize is still downloading; ask again in a few seconds
+            self.waiting = stream
+            self["status"].setText(_("%s   %d%%   (EXIT stops waiting; the download goes on)") % (error, int(error.progress * 100)))
+            self.waitTimer.start(4000, True)
+            return
+        self.waiting = None
         self.busy = False
         if isinstance(error, NotCached):
             self["status"].setText(_("Not cached on your services"))

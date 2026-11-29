@@ -120,6 +120,13 @@ class TvServerTest(unittest.TestCase):
             self.get("v/unknown")
         self.assertEqual(ctx.exception.code, 404)
 
+    def test_usenet_play_is_pending(self):
+        from DebridFlix.core.debrid import Pending
+        _s, _h, res = self.get("api/streams?kind=movie&tmdb=1&imdb=tt1&title=Movie%201&runtime=100")
+        with mock.patch.object(self.app, "play", side_effect=Pending("downloading from Usenet", 0.5)):
+            _s, _h, played = self.get("api/play?id=" + res["streams"][0]["id"])
+        self.assertEqual((played["pending"], played["progress"]), (True, 50))
+
     def test_play_not_cached_is_reported(self):
         _s, _h, res = self.get("api/streams?kind=movie&tmdb=1&imdb=tt1")
         self.fake.routes.insert(0, ("POST", "/transfer/directdl", {"status": "error", "message": "not cached"}))

@@ -157,6 +157,19 @@ class UiSmoke(unittest.TestCase):
         self.assertIn("match your filters", streams["empty"].text); self.assertIn("Language: FR", streams["empty"].text)
         self.app.s.set("filter_language", "any"); streams.rebuild()
         self.assertEqual(streams["empty"].text, "")
+        # Usenet: while Premiumize downloads, the status shows the progress and Play is asked again
+        from DebridFlix.core.debrid import Pending
+        real_play, calls = self.app.play, []
+        def fake_play(stream, season=None, episode=None):
+            calls.append(1)
+            if len(calls) < 3:
+                raise Pending("Premiumize is downloading the release from Usenet...", 0.25 * len(calls))
+            return real_play(stream, season, episode)
+        self.app.play = fake_play
+        streams["actions"]["ok"]()
+        self.assertIn("25%", streams["status"].text); self.assertTrue(streams.busy); self.assertIsNotNone(streams.waiting)
+        streams.pollUsenet(); self.assertIn("50%", streams["status"].text)
+        self.app.play = real_play; streams.waiting = None; streams.busy = False
         streams["actions"]["red"](); self.assertEqual(len(streams["list"].list), 2)
         streams["actions"]["green"](); self.assertEqual(len(streams["list"].list), 1); self.assertIn("4K", streams["key_green"].text)
         self.session.answers = [lambda k: k["list"][0]]; streams["actions"]["ok"]()  # 4K is not cached -> offer download

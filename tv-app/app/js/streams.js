@@ -38,9 +38,29 @@ Streams.prototype.loaded = function (data) {
         cell(330, 250, s.audio);
         cell(590, 330, s.languages);
         cell(930, 520, [s.codec, s.seeds ? fmt(T.seeds, s.seeds) : "", s.source].filter(function (x) { return x; }).join("   "), "grey");
-        cell(1460, 310, s.badge === "cached" ? T.cached + s.services : s.badge === "maybe" ? T.maybe + s.services : T.not_cached,
-             "badge-" + s.badge, true);
+        cell(1460, 310, s.badge === "usenet" ? T.usenet : s.badge === "cached" ? T.cached + s.services :
+             s.badge === "maybe" ? T.maybe + s.services : T.not_cached, "badge-" + s.badge, true);
         el("span", "name", s.name, node);
+    });
+};
+
+Streams.prototype.play = function (stream) {
+    var self = this;
+    api("play", { id: stream.id }, function (data) {
+        if (self.gone) { return; }  // left the list while waiting
+        if (data.pending) {  // Usenet: Premiumize is still downloading; ask again in a few seconds
+            setText(self.status, data.message + "   " + data.progress + "%");
+            self.wait = setTimeout(function () { self.play(stream); }, 4000);
+            return;
+        }
+        self.busy = false;
+        setText(self.status, self.before);
+        Screens.push(new Player(self.item, self.season, self.episode, self.titleText, BASE + data.video));
+    }, function (message, kind) {
+        if (self.gone) { return; }
+        self.busy = false;
+        setText(self.status, self.before);
+        toast(kind === "not_cached" ? T.not_cached_play : message, 8);
     });
 };
 
@@ -49,18 +69,12 @@ Streams.prototype.onKey = function (code) {
     if (this.list.key(code)) { return; }
     if (code === KEY.ENTER && !this.busy && (stream = this.list.current())) {
         this.busy = true;
-        var before = this.status.textContent;
+        this.before = this.status.textContent;
         setText(this.status, T.getting_link);
-        api("play", { id: stream.id }, function (data) {
-            self.busy = false;
-            setText(self.status, before);
-            Screens.push(new Player(self.item, self.season, self.episode, self.titleText, BASE + data.video));
-        }, function (message, kind) {
-            self.busy = false;
-            setText(self.status, before);
-            toast(kind === "not_cached" ? T.not_cached_play : message, 8);
-        });
+        this.play(stream);
     } else if (code === KEY.RETURN) {
+        clearTimeout(this.wait);
+        this.gone = true;
         Screens.back();
     }
 };

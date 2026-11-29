@@ -6,12 +6,14 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import http
 from .cache import MB, DiskCache, prune_dir
-from .debrid import NotReady, ProviderError, providers
+from .debrid import NotReady, Pending, ProviderError, providers
 from .device import DeviceLimits, detect
 from .models import StreamFilter
 from . import orion
 from .orion import Orion
 from .torrentio import Torrentio
+from . import usenet as usenet_mod
+from .usenet import Newznab
 from .settings import Settings
 from .subtitles import Subtitles
 from .tmdb import Tmdb
@@ -40,6 +42,7 @@ class App(object):
         self.store = DiskCache(os.path.join(self.store_dir(), "orion"), STORE_MAX)
         self.tmdb = Tmdb(self.s, self.cache)
         self.orion = Orion(self.s, self.log, self.store)
+        self.usenet = Newznab(self.s, self.log, self.store)
         self.torrentio = Torrentio(self.s, self.log)
         self.trakt = Trakt(self.s, self.log)
         self.subs = Subtitles(self.s, self.log)
@@ -48,6 +51,7 @@ class App(object):
         self._detected = None
         self.tv_server = None
         self.last_hidden = {}  # reason -> count, from the last find_streams()
+        self.last_usenet_error = ""
         self._posters_written = 0
         prune_dir(self.posters_dir(), POSTERS_MAX)
 
@@ -184,18 +188,20 @@ class App(object):
     def title_cached(self, item, audio=""):
         """True when at least one cached stream exists (movie, or S01E01 for a series); with audio (e.g. "de")
         that stream must also announce that audio language. One search per title, remembered 12 h for both modes."""
-        key = "cached2:%s:%s:%s" % (item["kind"], item["tmdb"], ",".join(self.provider_keys()))
+        # Usenet only in the dub-language step: every poster would otherwise cost an indexer search
+        with_usenet = bool(audio) and self.usenet_ready()
+        key = "cached3:%s:%s:%s:%s" % (item["kind"], item["tmdb"], ",".join(self.provider_keys()), int(with_usenet))
         hit = self.cache.get(key, 12 * 3600)
         if hit is None:
             try:
                 season, episode = (1, 1) if item["kind"] == "show" else (None, None)
-                streams = self.find_streams(item, season, episode)
+                streams = self.find_streams(item, season, episode, usenet=with_usenet)
             except Exception as err:
                 self.log("titlecached", item.get("title"), str(err))
                 return False
             keys = self.provider_keys()
             languages = set()
-            cached = [s for s in streams if s.cached_on(keys)]
+            cached = [s for s in streams if s.cached_on(keys) or s.usenet]  # Usenet: playable within minutes
             for s in cached:
                 languages.update(s.languages or ["en"])  # untagged releases are almost always English only
             hit = {"cached": bool(cached), "languages": sorted(languages)}
@@ -208,13 +214,19 @@ class App(object):
         return full, seasons
 
     # --- streams --------------------------------------------------------
-    def find_streams(self, item, season=None, episode=None, limit=None):
+    def usenet_ready(self):
+        """An indexer is set and a service that downloads NZBs (Premiumize) is configured."""
+        return self.usenet.configured() and any(p.usenet for p in self.providers())
+
+    def find_streams(self, item, season=None, episode=None, limit=None, usenet=True):
         provs = self.providers()
         keys = [p.key for p in provs]
         imdb = item.get("imdb")
-        if not imdb:
-            imdb = self.tmdb.details(item["kind"], item["tmdb"])[0].get("imdb")
+        if not imdb or (item["kind"] == "show" and "tvdb" not in item and usenet and self.usenet_ready()):
+            full = self.tmdb.details(item["kind"], item["tmdb"])[0]
+            imdb = imdb or full.get("imdb")
             item["imdb"] = imdb
+            item["tvdb"] = full.get("tvdb")
         source = self.stream_source()
         limits = self.device_limits()
         hidden = {}
@@ -233,6 +245,17 @@ class App(object):
             streams = [s for s in streams if playable(s)]
         else:
             streams = self.torrentio.streams(item["kind"], imdb=imdb, season=season, episode=episode, limit=limit, keep=playable)
+        self.last_usenet_error = ""
+        if usenet and self.usenet_ready():
+            year = str(item.get("year") or "")
+            old = year.isdigit() and int(year) < time.localtime().tm_year - 1
+            try:
+                found = self.usenet.streams(item["kind"], imdb=imdb, tvdb=item.get("tvdb"), season=season, episode=episode,
+                                            ttl=usenet_mod.TTL_OLD if old else usenet_mod.TTL_NEW)
+                streams += [s for s in found if playable(s)]
+            except Exception as err:  # the indexer being down must not hide the torrents
+                self.last_usenet_error = str(err)
+                self.log("usenet", str(err))
         self.last_hidden = hidden
         hashes = [s.hash for s in streams if s.hash]
         if source is self.orion and self.s.get("orion_fresh_lookup") and hashes:
@@ -253,6 +276,8 @@ class App(object):
                 if stream.hash in known:
                     stream.cached[provider.key] = known[stream.hash]
         for stream in streams:  # no answer from Orion or the service: None = unknown, Play will try it
+            if stream.usenet:
+                continue
             for key in keys:
                 stream.cached.setdefault(key, None)
         return streams
@@ -300,7 +325,10 @@ class App(object):
         return self.torrentio
 
     def play(self, stream, season=None, episode=None, provider_key=None):
-        """Returns (url, provider). Raises NotCached when no configured service has it."""
+        """Returns (url, provider). Raises NotCached when no configured service has it,
+        Pending while a Usenet download is still running (call again to follow it)."""
+        if stream.usenet:
+            return self.play_usenet(stream, season, episode)
         if provider_key:
             order = [self.provider(provider_key)]
         else:
@@ -323,8 +351,47 @@ class App(object):
                 last = err
         raise last
 
+    def usenet_provider(self):
+        provider = next((p for p in self.providers() if p.usenet), None)
+        if not provider:
+            raise NotCached(_("Usenet releases need Premiumize"))
+        return provider
+
+    def play_usenet(self, stream, season=None, episode=None):
+        """First call: the box fetches the NZB from the indexer and hands it to Premiumize, which downloads it
+        from its own Usenet servers (usually a minute or two). Later calls follow that transfer and return
+        the HTTPS link once it is finished. The transfer id is remembered, so the same release plays at once
+        next time (while the files are still in the Premiumize cloud)."""
+        provider = self.usenet_provider()
+        key = "usenet:%s:%s" % (provider.key, stream.id)
+        saved = self.store.get(key, 30 * 86400)
+        entry = provider.transfer(saved["id"]) if saved else None
+        if entry is None:
+            nzb = self.usenet.download(stream)
+            transfer_id = provider.usenet_start(nzb, (stream.name or "release")[:120] + ".nzb")
+            self.store.set(key, {"id": transfer_id})
+            raise Pending(_("%s is downloading the release from Usenet...") % provider.name, 0.0)
+        status = entry.get("status")
+        if status in ("finished", "seeding"):
+            try:
+                url = provider.transfer_link(entry, season, episode)
+            except ProviderError:
+                self.store.set(key, None)  # files were deleted from the cloud: download again next time
+                raise
+            if not str(url or "").lower().startswith("https://"):
+                raise ProviderError(_("%s returned a non-HTTPS link; refusing to play it") % provider.name)
+            return url, provider
+        if status == "error":
+            self.store.set(key, None)
+            raise ProviderError(_("%s: the Usenet download failed (%s)") % (provider.name, entry.get("message") or "?"))
+        raise Pending(_("%s is downloading the release from Usenet...") % provider.name, float(entry.get("progress") or 0))
+
     def send(self, stream, provider_key):
         """Starts a cloud download on the chosen service."""
+        if stream.usenet:
+            provider = self.usenet_provider()
+            provider.usenet_start(self.usenet.download(stream), (stream.name or "release")[:120] + ".nzb")
+            return _("Transfer created on Premiumize")
         return self.provider(provider_key).add(stream.magnet)
 
     # --- subtitles / posters -------------------------------------------

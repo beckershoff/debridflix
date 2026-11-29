@@ -20,7 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import i18n
 from .trakt import TraktError
-from .debrid import NotReady
+from .debrid import NotReady, Pending
 from .i18n import _
 from .models import QUALITY_LABEL, channels_label, human_size
 from .subtitles import decode, parse_srt
@@ -55,6 +55,7 @@ def tv_strings():
         "cached": _("Cached: "),
         "maybe": _("Maybe: "),
         "not_cached": _("Not cached"),
+        "usenet": _("Usenet: ready in 1-2 min"),
         "seeds": _("%s seeds"),
         "getting_link": _("Getting the link..."),
         "not_cached_play": _("Not cached on your services"),
@@ -220,7 +221,7 @@ class TvServer(object):
                         "audio": channels_label(s.channels) + (" " + s.audio_codec.upper() if s.audio_codec else ""),
                         "languages": " ".join(l.upper() for l in s.languages[:6]) or "-",
                         "codec": (s.video_codec or "").upper(), "seeds": s.seeds or 0, "source": s.source or "",
-                        "badge": "cached" if on else "maybe" if maybe else "none",
+                        "badge": "usenet" if s.usenet else "cached" if on else "maybe" if maybe else "none",
                         "services": " ".join(shorts[k] for k in (on or maybe)), "name": s.name})
         hidden = app.last_hidden
         return {"source": app.stream_source().name, "total": len(streams), "cached": len([s for s in streams if s.cached_on(keys)]),
@@ -232,7 +233,10 @@ class TvServer(object):
         if not entry:
             raise LookupError("unknown stream, search again")
         stream, season, episode = entry
-        url, provider = self.app.play(stream, season, episode)
+        try:
+            url, provider = self.app.play(stream, season, episode)
+        except Pending as err:  # Usenet download running in the cloud: the TV asks again in a few seconds
+            return {"pending": True, "message": str(err), "progress": int(err.progress * 100)}
         vid = secrets.token_urlsafe(9)
         with self.lock:
             now = time.time()

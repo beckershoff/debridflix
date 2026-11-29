@@ -1,5 +1,6 @@
 """Tiny stdlib HTTP helper (no third-party modules needed on the box)."""
 import json
+import secrets
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -14,15 +15,33 @@ class ApiError(Exception):
         self.payload = payload
 
 
-def request(method, url, params=None, data=None, json_body=None, headers=None, timeout=25, raw=False):
-    """Perform a request. Returns parsed JSON (or bytes when raw=True, None on empty body)."""
+def multipart(fields, files):
+    """(body, content type) for a multipart/form-data upload. files: {name: (filename, bytes, mime type)}."""
+    boundary = "----debridflix" + secrets.token_hex(12)
+    out = []
+    for name, value in (fields or {}).items():
+        if value is None:
+            continue
+        out.append(('--%s\r\nContent-Disposition: form-data; name="%s"\r\n\r\n%s\r\n' % (boundary, name, value)).encode("utf-8"))
+    for name, (filename, content, ctype) in files.items():
+        out.append(('--%s\r\nContent-Disposition: form-data; name="%s"; filename="%s"\r\nContent-Type: %s\r\n\r\n' % (
+            boundary, name, filename.replace('"', "'"), ctype)).encode("utf-8") + content + b"\r\n")
+    out.append(("--%s--\r\n" % boundary).encode("utf-8"))
+    return b"".join(out), "multipart/form-data; boundary=" + boundary
+
+
+def request(method, url, params=None, data=None, json_body=None, headers=None, timeout=25, raw=False, files=None):
+    """Perform a request. Returns parsed JSON (or bytes when raw=True, None on empty body).
+    files: {field: (filename, bytes, mime type)} sends data + files as multipart/form-data."""
     if params:
         clean = dict((k, v) for k, v in params.items() if v is not None)
         url += ("&" if "?" in url else "?") + urllib.parse.urlencode(clean, doseq=True)
     hdrs = {"User-Agent": USER_AGENT, "Accept": "application/json"}
     hdrs.update(headers or {})
     body = None
-    if json_body is not None:
+    if files:
+        body, hdrs["Content-Type"] = multipart(data, files)
+    elif json_body is not None:
         body = json.dumps(json_body).encode("utf-8")
         hdrs["Content-Type"] = "application/json"
     elif data is not None:

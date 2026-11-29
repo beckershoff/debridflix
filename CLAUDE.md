@@ -48,6 +48,7 @@ opens the plugin browser; DebridFlix is the first entry.
                            interface: configured / check_cached / add / resolve / account
                            resolve() raises NotReady if not downloaded (torrent stays queued)
         tmdb.py trakt.py subtitles.py   catalogue, watchlist+history, OpenSubtitles + SRT parser
+        usenet.py          Newznab indexer search (German dubs live on Usenet, not public torrents)
         service.py         App facade used by the UI (rows, find_streams, play, send, posters)
         qr.py              pure-Python QR encoder (byte mode, level L, v1-5) + PNG writer
         pairing.py         PairingServer: http.server page on port 8765 behind a random token
@@ -117,6 +118,14 @@ opens the plugin browser; DebridFlix is the first entry.
 - `hide_unplayable` (device limits) is off by default; on for the user's sf8008 (Wi-Fi, Full HD TV).
 - Trakt rows only while `Trakt.usable()`: linked and not refused (401/403 sets `broken`). A failing watchlist row is
   removed on the box and in the TV app (`row` route answers `hide: true`), never shown as an error.
+- Usenet (2026-11-29, user wants German dubs): `nzb_url` + `nzb_key` = any Newznab indexer (e.g. SceneNZBs). Searched in
+  `find_streams` only when a provider has `usenet = True` (Premiumize). Play: box downloads the NZB, uploads it to
+  Premiumize `/transfer/create` (multipart field `src`, `http.multipart`), `App.play_usenet` raises `Pending(progress)`
+  until `/transfer/list` says finished, then `file_id` -> `/item/details` link or `folder_id` -> `/folder/list` (recursive)
+  + `pick_file`. Transfer id kept 30 days in the store, so a replay is instant. UI polls every 4 s (box timer, TV app
+  `play` route answers `pending`). Usenet counts as playable: "cached only" keeps it, sorted with cached torrents, German
+  first, instant before Usenet on equal language. Home pre-check searches the indexer only in the German step.
+  Written from Premiumize's API docs; not yet run against a real indexer/transfer (no indexer account yet).
 - Torrentio flags: TorrentGalaxy/EXT entries list 20+ flags = subtitle languages, so >4 flags are ignored
   (`MAX_AUDIO_FLAGS`); release-name tags still count. Torrentio has no German trackers: Interstellar = 5 German of 500,
   all too big for the box limits. German dubs really need Orion (user key).

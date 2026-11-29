@@ -32,6 +32,9 @@ GROUPS = (
     ("orion", "Stream search (Orion)",
      "Recommended: finds more releases, German ones too. Without it the free Torrentio search is used.", False,
      ("orion_user_key",), ()),
+    ("usenet", "German releases (Usenet)",
+     "Recommended for German dubs: most are posted to Usenet, not to torrent sites. A Usenet indexer finds them and "
+     "Premiumize downloads them in a minute or two. Needs an indexer account.", False, ("nzb_url", "nzb_key"), ()),
     ("trakt", "Watchlist (Trakt)",
      "Optional: your Trakt watchlist as rows on the home screen.", False,
      ("trakt_client_id", "trakt_client_secret"), ("trakt",)),
@@ -60,6 +63,8 @@ HELP = {
                         "Create an app (any name, redirect URI urn:ietf:wg:oauth:2.0:oob), copy its Client ID, "
                         "save, then tap \"Link Trakt\"."),
     "os_api_key": ("https://www.opensubtitles.com/consumers", "Create a consumer and copy its API key."),
+    "nzb_url": ("", "The web address of any Newznab indexer, e.g. a German one such as SceneNZBs."),
+    "nzb_key": ("", "Shown on your profile page at the indexer as \"API key\"."),
 }
 
 CSS = """
@@ -238,6 +243,10 @@ class PairingServer(object):
             if app.trakt.configured():
                 return "done", ""
             return ("action", _("tap Link Trakt")) if app.trakt.has_app() else ("optional", "")
+        if gid == "usenet":
+            if not app.usenet.configured():
+                return "optional", ""
+            return ("done", app.usenet.host()) if any(p.usenet for p in app.providers()) else ("action", _("needs Premiumize"))
         if gid == "subtitles":
             return ("done", "") if s.get("os_api_key") else ("optional", _("free backup source in use"))
         return "done", ""
@@ -303,6 +312,8 @@ class PairingServer(object):
                 attempt(provider.account, lambda info, p=provider: _("%s: OK - %s") % (p.name, info), provider.name)
         elif gid == "orion" and app.orion.configured():
             attempt(app.orion.account, lambda info: _("Orion: OK - %s") % info)
+        elif gid == "usenet" and app.usenet.configured():
+            attempt(app.usenet.check, lambda info: _("Usenet indexer: OK - %s") % info)
         elif gid == "trakt" and app.trakt.configured():
             attempt(app.trakt.account, lambda info: _("Trakt: OK - %s") % info)
         return out

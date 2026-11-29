@@ -47,7 +47,7 @@ body.playing #ui { display: none; }
 .stream.focus { background: #3a0a0d; outline: 3px solid #e50914; }
 .stream span { position: absolute; top: 6px; font-size: 30px; white-space: nowrap; overflow: hidden; }
 .stream .name { top: 48px; left: 15px; width: 1760px; font-size: 22px; color: #aaa; }
-.badge-cached { color: #46d369; } .badge-maybe { color: #e5a00d; } .badge-none { color: #888; }
+.badge-cached { color: #46d369; } .badge-maybe { color: #e5a00d; } .badge-none { color: #888; } .badge-usenet { color: #6cb6ff; }
 .streams-hint { position: absolute; left: 0; width: 1920px; top: 1030px; text-align: center; font-size: 24px; color: #aaa; }
 
 /* search box */

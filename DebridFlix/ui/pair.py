@@ -15,8 +15,8 @@ from ..core.i18n import _
 
 LOGO = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "logo.png")
 GREEN = "#0046d369"
-STEPS = 5          # checklist lines (PairingServer.summary)
-STEP_Y, STEP_H = 480, 56
+STEPS = 6          # checklist lines (PairingServer.summary)
+STEP_Y, STEP_H = 470, 54
 # one label per state and line, shown/hidden: colours never change at runtime (the skin font has no check mark)
 STATE_COLORS = (("done", GREEN), ("todo", RED), ("action", "#00e5b80b"), ("optional", GREY))
 

@@ -3,7 +3,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from DebridFlix.core import http, models, subtitles
 from DebridFlix.core.settings import Settings
 from DebridFlix.core.service import App, NotCached
-from DebridFlix.core.debrid import NotReady, ProviderError
+from DebridFlix.core.debrid import NotReady, Pending, ProviderError
 
 H1 = "a" * 40; H2 = "b" * 40; H3 = "c" * 40
 
@@ -15,8 +15,8 @@ def orion_stream(h, quality, channels, langs, access, name, size=5e9):
 class Fake(object):
     def __init__(self): self.calls = []; self.routes = []
     def on(self, method, fragment, reply): self.routes.append((method, fragment, reply))
-    def __call__(self, method, url, params=None, data=None, json_body=None, headers=None, timeout=25, raw=False):
-        self.calls.append((method, url, params, data, json_body, headers))
+    def __call__(self, method, url, params=None, data=None, json_body=None, headers=None, timeout=25, raw=False, files=None):
+        self.calls.append((method, url, params, data, json_body, headers, files))
         for m, frag, reply in self.routes:
             if m == method and frag in url:
                 r = reply(url, params, data, json_body) if callable(reply) else reply
@@ -501,6 +501,76 @@ class CoreTest(unittest.TestCase):
         self.s.update({"orion_user_key": ""})                                # nothing found, Torrentio only
         hint = self.app.empty_hint(0, 0)
         self.assertIn("Nothing was found for this title.", hint); self.assertIn("Orion user key", hint)
+
+    NZB_FEED = (b'<?xml version="1.0"?><rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel>'
+                b'<item><title>Movie.2020.German.DL.1080p.BluRay.x264-GRP</title><guid>g1</guid>'
+                b'<enclosure url="https://idx.example/getnzb/1?apikey=K" length="8000000000" type="application/x-nzb"/>'
+                b'<newznab:attr name="language" value="German - English"/><newznab:attr name="grabs" value="42"/></item>'
+                b'<item><title>Movie.2020.2160p.WEB.DDP5.1.x265-GRP</title><guid>g2</guid>'
+                b'<enclosure url="https://idx.example/getnzb/2?apikey=K" length="20000000000" type="application/x-nzb"/></item>'
+                b'</channel></rss>')
+
+    def test_usenet_search_sort_and_play(self):
+        self.s.update({"pm_key": "p", "nzb_url": "idx.example/api", "nzb_key": "K", "filter_cached_only": True})
+        self.orion()
+        self.fake.on("POST", "/cache/check", {"status": "success", "response": [True, False, False]})
+        self.fake.on("GET", "idx.example/api", self.NZB_FEED)
+        streams = self.app.find_streams(dict(self.item, year="2020"))
+        nzb = [x for x in streams if x.usenet]
+        self.assertEqual([(x.quality, x.languages, x.seeds) for x in nzb], [("hd1080", ["de", "en"], 42), ("hd4k", [], 0)])
+        search = [c for c in self.fake.calls if "idx.example/api" in c[1]][0]
+        self.assertEqual((search[1], search[2]["t"], search[2]["imdbid"], search[2]["apikey"]), ("https://idx.example/api", "movie", "0063350", "K"))
+        # German Usenet release first, then the cached English torrent; "cached only" keeps Usenet releases
+        shown = models.StreamFilter(True, audio_preference=["de", "en"]).apply(streams, ["premiumize"])
+        self.assertEqual(shown[0].name, "Movie.2020.German.DL.1080p.BluRay.x264-GRP")
+        self.assertTrue(shown[1].cached_on(["premiumize"]))
+        n = len(self.fake.calls); self.app.find_streams(dict(self.item, year="2020"))   # indexer answer cached
+        self.assertEqual(len([c for c in self.fake.calls[n:] if "idx.example" in c[1]]), 0)
+        # play: the box fetches the NZB and uploads it to Premiumize, then follows the transfer
+        german = shown[0]
+        self.fake.on("GET", "idx.example/getnzb/1", b'<?xml version="1.0"?><nzb xmlns="http://www.newzbin.com/DTD/2003/nzb"></nzb>')
+        self.fake.on("POST", "/transfer/create", {"status": "success", "id": "T1", "name": "x"})
+        state = {"status": "running", "progress": 0.4}
+        self.fake.on("GET", "/transfer/list", lambda u, p, d, j: {"status": "success", "transfers": [
+            dict(state, id="T1", folder_id="F1" if state["status"] == "finished" else None, file_id=None)]})
+        with self.assertRaises(Pending) as ctx:
+            self.app.play(german)
+        upload = [c for c in self.fake.calls if c[1].endswith("/transfer/create")][-1]
+        self.assertIn("src", upload[6]); self.assertTrue(upload[6]["src"][1].startswith(b"<?xml"))
+        self.assertEqual(upload[2], {"apikey": "p"})
+        self.assertEqual(ctx.exception.progress, 0.0)
+        with self.assertRaises(Pending) as ctx:
+            self.app.play(german)
+        self.assertEqual(ctx.exception.progress, 0.4)
+        state.update(status="finished", progress=1)
+        self.fake.on("GET", "/folder/list", lambda u, p, d, j: {"status": "success", "content": (
+            [{"type": "folder", "id": "F2", "name": "Movie"}, {"type": "file", "name": "info.nfo", "link": "https://x/nfo"}]
+            if p["id"] == "F1" else
+            [{"type": "file", "name": "movie.mkv", "size": 8e9, "link": "https://dl.premiumize.me/movie.mkv"},
+             {"type": "file", "name": "sample.mkv", "size": 5e7, "link": "https://dl.premiumize.me/sample.mkv"}])})
+        url, provider = self.app.play(german)
+        self.assertEqual((url, provider.key), ("https://dl.premiumize.me/movie.mkv", "premiumize"))
+        self.assertEqual(len([c for c in self.fake.calls if c[1].endswith("/transfer/create")]), 1)  # no second upload
+
+    def test_usenet_errors_and_multipart(self):
+        from DebridFlix.core.usenet import UsenetError
+        self.s.update({"pm_key": "p", "nzb_url": "https://idx.example", "nzb_key": "bad"})
+        self.fake.on("GET", "idx.example/api", b'<?xml version="1.0"?><error code="100" description="Incorrect user credentials"/>')
+        with self.assertRaises(UsenetError) as ctx:
+            self.app.usenet.check()
+        self.assertIn("Incorrect user credentials", str(ctx.exception))
+        self.orion()
+        self.fake.on("POST", "/cache/check", {"status": "success", "response": [True, False, False]})
+        streams = self.app.find_streams(dict(self.item))   # a broken indexer never hides the torrents
+        self.assertEqual(len(streams), 3); self.assertIn("Incorrect user credentials", self.app.last_usenet_error)
+        self.s.update({"pm_key": ""})                       # no Premiumize: no Usenet search at all
+        self.assertFalse(self.app.usenet_ready())
+        body, ctype = http.multipart({"folder_id": "7"}, {"src": ("a.nzb", b"<nzb/>", "application/x-nzb")})
+        boundary = ctype.split("boundary=")[1]
+        self.assertTrue(ctype.startswith("multipart/form-data"))
+        self.assertIn(b'name="folder_id"\r\n\r\n7\r\n', body)
+        self.assertIn(b'name="src"; filename="a.nzb"\r\nContent-Type: application/x-nzb\r\n\r\n<nzb/>\r\n', body)
+        self.assertTrue(body.endswith(("--%s--\r\n" % boundary).encode()))
 
     def test_hide_unplayable_is_opt_in(self):
         from DebridFlix.core.settings import DEFAULTS

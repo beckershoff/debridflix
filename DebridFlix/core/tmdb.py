@@ -121,6 +121,7 @@ class Tmdb(object):
         item = normalize(raw, kind) or {"kind": kind, "tmdb": tmdb_id, "title": "?", "year": "", "overview": "",
                                         "rating": 0, "poster": "", "backdrop": "", "imdb": ""}
         item["imdb"] = raw.get("imdb_id") or (raw.get("external_ids") or {}).get("imdb_id") or ""
+        item["tvdb"] = (raw.get("external_ids") or {}).get("tvdb_id") or ""  # Usenet indexers search series by TVDB id
         item["genres"] = [g.get("name") for g in raw.get("genres") or []]
         item["runtime"] = raw.get("runtime") or (raw.get("episode_run_time") or [0])[0]
         seasons = [(s.get("season_number"), s.get("name") or _("Season %s") % s.get("season_number"), s.get("episode_count") or 0)
