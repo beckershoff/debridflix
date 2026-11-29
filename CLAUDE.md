@@ -118,6 +118,10 @@ opens the plugin browser; DebridFlix is the first entry.
 - `hide_unplayable` (device limits) is off by default; on for the user's sf8008 (Wi-Fi, Full HD TV).
 - Trakt rows only while `Trakt.usable()`: linked and not refused (401/403 sets `broken`). A failing watchlist row is
   removed on the box and in the TV app (`row` route answers `hide: true`), never shown as an error.
+- Orion phone login (`Orion.auth_start/auth_poll`, phone page "Link Orion", Setup > YELLOW): `mode=user action=authenticate`
+  -> data.code "HAN-8BH", data.direct https://auth.orionoid.com/HAN8BH (QR), interval 5, expiration; polling with `code=`
+  answers type userauthpending / userauthinvalid (seen live 2026-11-29). The APPROVED reply was not seen yet:
+  `find_user_key` looks for keyuser/token/key/user.key. Confirm with the debug log after the first real approval.
 - Usenet (2026-11-29, user wants German dubs): `nzb_url` + `nzb_key` = any Newznab indexer (e.g. SceneNZBs). Searched in
   `find_streams` only when a provider has `usenet = True` (Premiumize). Play: box downloads the NZB, uploads it to
   Premiumize `/transfer/create` (multipart field `src`, `http.multipart`), `App.play_usenet` raises `Pending(progress)`
@@ -161,5 +165,4 @@ opens the plugin browser; DebridFlix is the first entry.
 
 ## Ideas not done
 
-Continue-watching / resume points, Trakt scrobble progress, backdrop art in the hero, Orion
-device-code login, HTTPS or PIN on the pairing page, OpenATV feed packaging, localisation (NL/DE).
+Continue-watching / resume points, Trakt scrobble progress, backdrop art in the hero, HTTPS or PIN on the pairing page, OpenATV feed packaging, localisation (NL/DE).

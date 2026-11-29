@@ -598,6 +598,31 @@ class CoreTest(unittest.TestCase):
         self.assertIn(b'name="src"; filename="a.nzb"\r\nContent-Type: application/x-nzb\r\n\r\n<nzb/>\r\n', body)
         self.assertTrue(body.endswith(("--%s--\r\n" % boundary).encode()))
 
+    def test_orion_phone_login(self):
+        # replies as Orion sent them on 2026-11-29 (start, pending, invalid); the approved reply is a guess
+        from DebridFlix.core.orion import OrionError, find_user_key
+        self.s.update({"orion_user_key": ""})
+        replies = {"start": {"result": {"status": "success", "type": "userauthinitialize"}, "data": {
+                       "code": "HAN-8BH", "interval": 5, "expiration": 2 ** 40, "link": "https://auth.orionoid.com",
+                       "direct": "https://auth.orionoid.com/HAN8BH"}},
+                   "HAN-8BH": {"result": {"status": "success", "type": "userauthpending"}}}
+        self.fake.on("POST", "api.orionoid.com", lambda u, p, d, j: replies[d.get("code", "start")])
+        state = self.app.orion.auth_start()
+        self.assertEqual((state["url"], state["code"], state["interval"], state["expires"]),
+                         ("https://auth.orionoid.com/HAN8BH", "HAN-8BH", 5, 600))
+        self.assertNotIn("keyuser", self.fake.calls[-1][3])   # no user key yet: only the app key is sent
+        self.assertFalse(self.app.orion.auth_poll(state))
+        replies["HAN-8BH"] = {"result": {"status": "success", "type": "userauthapprove"}, "data": {"token": "U" * 32}}
+        self.assertTrue(self.app.orion.auth_poll(state))
+        self.assertEqual(self.s.get("orion_user_key"), "U" * 32); self.assertTrue(self.app.orion.configured())
+        replies["HAN-8BH"] = {"result": {"status": "error", "type": "userauthinvalid", "message": "The authentication code is invalid."}}
+        with self.assertRaises(OrionError):
+            self.app.orion.auth_poll(state)
+        self.assertEqual(find_user_key({"user": {"key": "K" * 32}}), "K" * 32)
+        self.assertEqual(find_user_key({"message": "x"}), "")
+        from DebridFlix.core.pairing import code_in_url
+        self.assertTrue(code_in_url("HAN-8BH", "https://auth.orionoid.com/HAN8BH"))
+
     def test_hide_unplayable_is_opt_in(self):
         from DebridFlix.core.settings import DEFAULTS
         self.assertFalse(DEFAULTS["hide_unplayable"])

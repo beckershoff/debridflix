@@ -233,7 +233,6 @@ DE = {
     "Film and series catalogue": "Film- und Serienkatalog",
     "Get key": "Schlüssel holen",
     "Language and playback": "Sprache und Wiedergabe",
-    "Log in and copy the user key from your account page.": "Anmelden und den Benutzerschlüssel von deiner Kontoseite kopieren.",
     "Log in, open Settings > API, create a key and copy the \"API Key\" (32 characters).": "Anmelden, Settings > API öffnen, einen Schlüssel anlegen und den „API Key“ (32 Zeichen) kopieren.",
     "Optional: more subtitles. Without a key a free backup source is used.": "Optional: mehr Untertitel. Ohne Schlüssel wird eine kostenlose Ersatzquelle genutzt.",
     "Optional: your Trakt watchlist as rows on the home screen.": "Optional: deine Trakt-Watchlist als Reihen auf der Startseite.",
@@ -299,4 +298,6 @@ DE = {
     "For German dubs: most are posted to Usenet, not to torrent sites. A Usenet indexer finds them; Premiumize downloads them first (this can take hours), then they play at once. Needs an indexer account.": "Für deutsche Synchronfassungen: Die meisten erscheinen im Usenet, nicht auf Torrent-Seiten. Ein Usenet-Indexer findet sie; Premiumize lädt sie erst herunter (das kann Stunden dauern), danach starten sie sofort. Braucht ein Konto bei einem Indexer.",
     "%s   %d%%   (EXIT: the download goes on, the film plays at once later)": "%s   %d%%   (EXIT: der Download läuft weiter, der Film startet später sofort)",
     "This Usenet result has no id; search again": "Dieses Usenet-Ergebnis hat keine Kennung; bitte neu suchen",
+    "Easiest: tap \"Link Orion\" below and approve on the Orion page.": "Am einfachsten: unten „Orion verknüpfen“ tippen und auf der Orion-Seite bestätigen.",
+    "Link Orion (QR code, no key to copy)": "Orion verknüpfen (QR-Code, kein Schlüssel zum Abtippen)",
 }

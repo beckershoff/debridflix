@@ -20,7 +20,7 @@ from .i18n import _, language
 from .settings import CHOICE_LABELS, SETUP_FIELDS
 
 SECRET_MARKERS = ("_key", "_token", "_secret", "_password")
-LINKABLE = (("realdebrid", "Real-Debrid"), ("alldebrid", "AllDebrid"), ("trakt", "Trakt"))
+LINKABLE = (("orion", "Orion"), ("realdebrid", "Real-Debrid"), ("alldebrid", "AllDebrid"), ("trakt", "Trakt"))
 
 # (id, title, intro, required, setting keys, link buttons). Every other SETUP_FIELDS entry goes to "Advanced".
 GROUPS = (
@@ -31,7 +31,7 @@ GROUPS = (
      ("pm_key", "rd_token", "tb_key", "ad_key", "dl_key"), ("realdebrid", "alldebrid")),
     ("orion", "Stream search (Orion)",
      "Recommended: finds more releases, German ones too. Without it the free Torrentio search is used.", False,
-     ("orion_user_key",), ()),
+     ("orion_user_key",), ("orion",)),
     ("usenet", "German releases (Usenet)",
      "For German dubs: most are posted to Usenet, not to torrent sites. A Usenet indexer finds them; Premiumize "
      "downloads them first (this can take hours), then they play at once. Needs an indexer account.", False,
@@ -59,7 +59,7 @@ HELP = {
     "tb_key": ("https://torbox.app/settings", "Settings > API key."),
     "ad_key": ("https://alldebrid.com/apikeys/", "Easiest: tap \"Link AllDebrid\" below."),
     "dl_key": ("https://debrid-link.com/webapp/apikey", ""),
-    "orion_user_key": ("https://panel.orionoid.com/", "Log in and copy the user key from your account page."),
+    "orion_user_key": ("https://panel.orionoid.com/", "Easiest: tap \"Link Orion\" below and approve on the Orion page."),
     "trakt_client_id": ("https://trakt.tv/oauth/applications/new",
                         "Create an app (any name, redirect URI urn:ietf:wg:oauth:2.0:oob), copy its Client ID, "
                         "save, then tap \"Link Trakt\"."),
@@ -176,6 +176,11 @@ def local_ip():
         return "127.0.0.1"
     finally:
         sock.close()
+
+
+def code_in_url(code, url):
+    """Orion's direct link carries "HAN-8BH" as /HAN8BH: then the phone needs no code to type."""
+    return code in url or code.replace("-", "") in url
 
 
 def is_secret(key):
@@ -323,7 +328,7 @@ class PairingServer(object):
         names = dict(LINKABLE)
         if service not in names:
             return
-        target = self.app.trakt if service == "trakt" else self.app.provider(service)
+        target = {"trakt": self.app.trakt, "orion": self.app.orion}.get(service) or self.app.provider(service)
         try:
             state = target.auth_start()
         except Exception as err:
@@ -333,7 +338,7 @@ class PairingServer(object):
         if service == "trakt":
             url = url.rstrip("/") + "/" + state["code"]
         self.links[service] = {"status": "waiting", "url": url, "code": state["code"],
-                               "host": urllib.parse.urlsplit(url).netloc, "code_in_url": state["code"] in url}
+                               "host": urllib.parse.urlsplit(url).netloc, "code_in_url": code_in_url(state["code"], url)}
 
         def wait():
             deadline = time.time() + state.get("expires", 600)

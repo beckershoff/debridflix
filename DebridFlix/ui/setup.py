@@ -15,6 +15,7 @@ from Screens.Screen import Screen
 from Screens.VirtualKeyBoard import VirtualKeyBoard
 
 from ..core import qr
+from ..core.pairing import code_in_url
 from ..core.settings import CHOICE_LABELS, SETUP_FIELDS
 from .common import BG, GREY, Async, label, screen, set_pixmap
 from ..core.i18n import _
@@ -94,6 +95,7 @@ class SetupScreen(ConfigListScreen, Screen, Async):
     def keyLink(self):
         self.store()
         choices = [(_("Set up from your phone (QR code)"), "pair"),
+                   (_("Link Orion (QR code, no key to copy)"), "orion"),
                    (_("Link Real-Debrid (code on real-debrid.com/device)"), "realdebrid"),
                    (_("Link AllDebrid (PIN)"), "alldebrid"),
                    (_("Link Trakt (code on trakt.tv/activate)"), "trakt"),
@@ -110,7 +112,7 @@ class SetupScreen(ConfigListScreen, Screen, Async):
         if choice[1] == "test":
             self.bg(self.app.test_connections, lambda text: self.session.open(MessageBox, text, MessageBox.TYPE_INFO))
             return
-        target = self.app.trakt if choice[1] == "trakt" else self.app.provider(choice[1])
+        target = {"trakt": self.app.trakt, "orion": self.app.orion}.get(choice[1]) or self.app.provider(choice[1])
         self.session.openWithCallback(self.linkClosed, DeviceAuthScreen, choice[0], target, self.app.s.get("cache_dir"))
 
     def pairClosed(self, changed=False):
@@ -160,7 +162,7 @@ class DeviceAuthScreen(Screen, Async):
         url = state["url"]
         if self.target.__class__.__name__ == "Trakt":
             url = url.rstrip("/") + "/" + state["code"]  # trakt.tv/activate/<code> fills the code in
-        if state["code"] in url:
+        if code_in_url(state["code"], url):
             self["text"].setText(_("Scan the code with your phone and approve,\nor open\n%s") % url)
         else:
             self["text"].setText(_("Scan the code with your phone, or open\n%s\n\nand enter the code\n%s") % (url, state["code"]))

@@ -1,4 +1,6 @@
-"""Orion (orionoid.com) client: stream search plus debrid cache lookup."""
+"""Orion (orionoid.com) client: stream search, debrid cache lookup, phone login."""
+import time
+
 from . import http
 from .models import parse_orion_stream, stream_from_dict, stream_to_dict
 
@@ -16,6 +18,22 @@ class OrionError(Exception):
     pass
 
 
+def find_user_key(data):
+    """The user key from an approved login: data.token / data.key / data.user.key ... whichever is there."""
+    if isinstance(data, str):
+        return data if len(data) >= 20 and data.isalnum() else ""
+    if not isinstance(data, dict):
+        return ""
+    for name in ("keyuser", "token", "key", "userkey"):
+        if isinstance(data.get(name), str) and len(data[name]) >= 20:
+            return data[name]
+    for name in ("user", "key", "token", "keys"):
+        found = find_user_key(data.get(name))
+        if found:
+            return found
+    return ""
+
+
 class Orion(object):
     name = "Orion"
 
@@ -27,10 +45,12 @@ class Orion(object):
     def configured(self):
         return bool(self.s.get("orion_app_key") and self.s.get("orion_user_key"))
 
-    def _call(self, **params):
-        if not self.configured():
+    def _call(self, user=True, **params):
+        if not self.configured() and user:
             raise OrionError("Orion app key and user key are not set")
-        body = {"keyapp": self.s.get("orion_app_key"), "keyuser": self.s.get("orion_user_key")}
+        body = {"keyapp": self.s.get("orion_app_key")}
+        if user:
+            body["keyuser"] = self.s.get("orion_user_key")
         body.update(params)
         try:
             reply = http.request("POST", API_URL, data=body, timeout=40)
@@ -80,6 +100,34 @@ class Orion(object):
                 return []
             raise OrionError("Orion: %s" % (result.get("message") or result.get("description") or "request failed"))
         return [s for s in (parse_orion_stream(raw) for raw in (reply.get("data") or {}).get("streams") or []) if s]
+
+    # --- login on the phone: auth.orionoid.com/<code> (QR code), no key to copy --------------
+    def auth_start(self):
+        if not self.s.get("orion_app_key"):
+            raise OrionError("Orion: no app key in this build")
+        reply = self._call(user=False, mode="user", action="authenticate")
+        ok, result = self._ok(reply)
+        data = reply.get("data") or {}
+        if not ok or not data.get("code"):
+            raise OrionError("Orion: %s" % (result.get("message") or "authentication could not start"))
+        expires = int(data.get("expiration") or 0) - int(time.time())
+        return {"url": data.get("direct") or data.get("link") or "https://auth.orionoid.com", "code": data["code"],
+                "interval": int(data.get("interval") or 5), "expires": expires if 0 < expires < 3600 else 600}
+
+    def auth_poll(self, state):
+        """True once the user approved on auth.orionoid.com; stores the user key (shape of that reply parsed loosely)."""
+        reply = self._call(user=False, mode="user", action="authenticate", code=state["code"])
+        ok, result = self._ok(reply)
+        kind = str(result.get("type") or "")
+        if "pending" in kind:
+            return False
+        if not ok:
+            raise OrionError("Orion: %s" % (result.get("message") or kind or "authentication failed"))
+        key = find_user_key(reply.get("data"))
+        if not key:
+            raise OrionError("Orion: approved, but no user key in the reply (see the debug log)")
+        self.s.set("orion_user_key", key)
+        return True
 
     def account(self):
         """Checks the keys (mode=user action=retrieve). Returns a short description; the reply shape is parsed loosely."""

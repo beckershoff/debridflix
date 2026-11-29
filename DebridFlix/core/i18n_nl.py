@@ -234,7 +234,6 @@ NL = {
     "Film and series catalogue": "Film- en seriecatalogus",
     "Get key": "Sleutel ophalen",
     "Language and playback": "Taal en afspelen",
-    "Log in and copy the user key from your account page.": "Log in en kopieer de gebruikerssleutel van je accountpagina.",
     "Log in, open Settings > API, create a key and copy the \"API Key\" (32 characters).": "Log in, open Settings > API, maak een sleutel aan en kopieer de \"API Key\" (32 tekens).",
     "Optional: more subtitles. Without a key a free backup source is used.": "Optioneel: meer ondertitels. Zonder sleutel wordt een gratis reservebron gebruikt.",
     "Optional: your Trakt watchlist as rows on the home screen.": "Optioneel: je Trakt-watchlist als rijen op het startscherm.",
@@ -300,4 +299,6 @@ NL = {
     "For German dubs: most are posted to Usenet, not to torrent sites. A Usenet indexer finds them; Premiumize downloads them first (this can take hours), then they play at once. Needs an indexer account.": "Voor Duits nagesynchroniseerde versies: de meeste verschijnen op Usenet, niet op torrentsites. Een Usenet-indexer vindt ze; Premiumize downloadt ze eerst (dat kan uren duren), daarna starten ze meteen. Vereist een account bij een indexer.",
     "%s   %d%%   (EXIT: the download goes on, the film plays at once later)": "%s   %d%%   (EXIT: de download gaat door, de film start later meteen)",
     "This Usenet result has no id; search again": "Dit Usenet-resultaat heeft geen id; zoek opnieuw",
+    "Easiest: tap \"Link Orion\" below and approve on the Orion page.": "Het makkelijkst: tik hieronder op \"Orion koppelen\" en keur goed op de Orion-pagina.",
+    "Link Orion (QR code, no key to copy)": "Orion koppelen (QR-code, geen sleutel overtypen)",
 }
