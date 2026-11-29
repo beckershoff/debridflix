@@ -9,6 +9,9 @@ QUALITY_LABEL = {"sd": "SD", "hd720": "720p", "hd1080": "1080p", "hd2k": "2K", "
 RESOLUTION_CHOICES = ["any", "hd4k", "hd1080", "hd720", "sd"]
 AUDIO_CHOICES = ["any", "2.0", "5.1", "7.1"]
 AUDIO_MIN_CHANNELS = {"2.0": 2, "5.1": 6, "7.1": 8}
+# filmed in the cinema / pre-release copies: poor picture and sound whatever the pixel count says
+SCREENER = re.compile(r"(?<![a-z0-9])(cam|hdcam|camrip|ts|hdts|tsrip|telesync|tc|hdtc|telecine|r5|dvdscr|screener|scr)(?![a-z0-9])",
+                      re.I)
 VIDEO_EXT = (".mkv", ".mp4", ".avi", ".m4v", ".ts", ".mov", ".wmv", ".m2ts", ".webm", ".mpg")
 
 
@@ -84,6 +87,11 @@ class Stream(object):
     @property
     def usenet(self):
         return self.kind == "usenet"
+
+    @property
+    def screener(self):
+        """Camera / pre-release copy (Orion reports e.g. quality "cam1080"; names say CAM, TS, HDTC, R5 ...)."""
+        return str(self.quality).startswith(("cam", "scr", "tel")) or bool(SCREENER.search(self.name or ""))
 
     def cached_on(self, keys):
         return [k for k in keys if self.cached.get(k)]
@@ -185,7 +193,8 @@ class StreamFilter(object):
         from .i18n import audio_score
         # Usenet releases count as playable (Premiumize fetches them in a minute or two): a German Usenet release
         # comes before an English cached torrent, but on equal language an instant (cached) stream wins
-        result.sort(key=lambda s: (2 if s.cached_on(provider_keys) or s.usenet else 1 if s.maybe_on(provider_keys) else 0,
+        result.sort(key=lambda s: ((2 if s.cached_on(provider_keys) or s.usenet else 1 if s.maybe_on(provider_keys) else 0)
+                                   - (2 if s.screener else 0),  # camera copies last, in any language
                                    -audio_score(s.languages, self.audio_preference) if self.audio_preference else 0,
                                    bool(s.cached_on(provider_keys)), s.rank, float(s.seeds or 0) > 0, float(s.size or 0)),
                     reverse=True)

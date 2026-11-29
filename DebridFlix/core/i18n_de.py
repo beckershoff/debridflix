@@ -300,4 +300,5 @@ DE = {
     "This Usenet result has no id; search again": "Dieses Usenet-Ergebnis hat keine Kennung; bitte neu suchen",
     "Easiest: tap \"Link Orion\" below and approve on the Orion page.": "Am einfachsten: unten „Orion verknüpfen“ tippen und auf der Orion-Seite bestätigen.",
     "Link Orion (QR code, no key to copy)": "Orion verknüpfen (QR-Code, kein Schlüssel zum Abtippen)",
+    "%s of %s streams left today": "noch %s von %s Streams heute",
 }

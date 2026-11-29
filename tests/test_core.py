@@ -612,9 +612,19 @@ class CoreTest(unittest.TestCase):
                          ("https://auth.orionoid.com/HAN8BH", "HAN-8BH", 5, 600))
         self.assertNotIn("keyuser", self.fake.calls[-1][3])   # no user key yet: only the app key is sent
         self.assertFalse(self.app.orion.auth_poll(state))
-        replies["HAN-8BH"] = {"result": {"status": "success", "type": "userauthapprove"}, "data": {"token": "U" * 32}}
+        # approved (shape seen live): a 128-char token; the user key comes from mode=user action=retrieve with that token
+        replies["HAN-8BH"] = {"result": {"status": "success", "type": "userauthapprove"},
+                              "data": {"user": {"id": "UID"}, "app": {"name": "DebridFlix"}, "token": "T" * 128}}
+        replies["retrieve"] = {"result": {"status": "success"}, "data": {"key": "K" * 32, "type": "user", "requests": {
+            "streams": {"daily": {"limit": 5000, "used": 10, "remaining": 4990}}}, "subscription": {"package": {"name": "Beginner"}}}}
+        self.fake.on("POST", "api.orionoid.com", lambda u, p, d, j: replies["retrieve"] if d.get("action") == "retrieve"
+                     else replies[d.get("code", "start")])
+        self.fake.routes.insert(0, self.fake.routes.pop())
         self.assertTrue(self.app.orion.auth_poll(state))
-        self.assertEqual(self.s.get("orion_user_key"), "U" * 32); self.assertTrue(self.app.orion.configured())
+        lookup = [c[3] for c in self.fake.calls if c[3] and c[3].get("action") == "retrieve"][-1]
+        self.assertEqual((lookup["token"], "keyuser" in lookup), ("T" * 128, False))
+        self.assertEqual(self.s.get("orion_user_key"), "K" * 32); self.assertTrue(self.app.orion.configured())
+        self.assertEqual(self.app.orion.account(), "Beginner, 4990 of 5000 streams left today")
         replies["HAN-8BH"] = {"result": {"status": "error", "type": "userauthinvalid", "message": "The authentication code is invalid."}}
         with self.assertRaises(OrionError):
             self.app.orion.auth_poll(state)
@@ -622,6 +632,16 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(find_user_key({"message": "x"}), "")
         from DebridFlix.core.pairing import code_in_url
         self.assertTrue(code_in_url("HAN-8BH", "https://auth.orionoid.com/HAN8BH"))
+
+    def test_camera_copies_sort_last(self):
+        german_cam = models.Stream(name="Avatar.2.2022.German.AC3.LD.TSRip.x264", kind="usenet", languages=["de"], quality="sd")
+        german_tc = models.Stream(name="Avatar.2.2022.German.MD.HDTC.x264-MEGA", kind="usenet", languages=["de"])
+        orion_cam = models.Stream(name="Hexed.2026.1080p.mkv", hash=H2, quality="cam1080", languages=["de"], cached={"premiumize": True})
+        english = models.Stream(name="Avatar.2.2022.1080p.BluRay.x265", hash=H1, quality="hd1080", languages=["en"], cached={"premiumize": True})
+        german = models.Stream(name="Avatar.2.2022.German.DL.720p.BluRay.x264", kind="usenet", languages=["de", "en"], quality="hd720")
+        shown = models.StreamFilter(False, audio_preference=["de", "en"]).apply([german_cam, german_tc, orion_cam, english, german], ["premiumize"])
+        self.assertEqual(shown[:2], [german, english])
+        self.assertTrue(all(x.screener for x in shown[2:]))
 
     def test_hide_unplayable_is_opt_in(self):
         from DebridFlix.core.settings import DEFAULTS

@@ -2,6 +2,7 @@
 import time
 
 from . import http
+from .i18n import _
 from .models import parse_orion_stream, stream_from_dict, stream_to_dict
 
 API_URL = "https://api.orionoid.com"
@@ -123,9 +124,17 @@ class Orion(object):
             return False
         if not ok:
             raise OrionError("Orion: %s" % (result.get("message") or kind or "authentication failed"))
-        key = find_user_key(reply.get("data"))
-        if not key:
-            raise OrionError("Orion: approved, but no user key in the reply (see the debug log)")
+        # The approval carries a token (data.token, 128 chars), not the user key. The token is accepted as
+        # "token"; mode=user action=retrieve with it returns the classic 32-char user key (data.key), which is
+        # stored so every other request keeps using keyuser. (Reply shapes seen live on 2026-11-29.)
+        token = (reply.get("data") or {}).get("token") or find_user_key(reply.get("data"))
+        if not token:
+            raise OrionError("Orion: approved, but no token in the reply (see the debug log)")
+        user = self._call(user=False, mode="user", action="retrieve", token=token)
+        ok, result = self._ok(user)
+        key = (user.get("data") or {}).get("key") if ok else ""
+        if not isinstance(key, str) or len(key) < 20:
+            raise OrionError("Orion: %s" % (result.get("message") or "approved, but the user key could not be read"))
         self.s.set("orion_user_key", key)
         return True
 
@@ -139,6 +148,9 @@ class Orion(object):
         subscription = data.get("subscription") if isinstance(data.get("subscription"), dict) else {}
         package = subscription.get("package") if isinstance(subscription.get("package"), dict) else {}
         parts = [str(x) for x in (data.get("username"), package.get("name") or package.get("type")) if x]
+        daily = ((data.get("requests") or {}).get("streams") or {}).get("daily") or {}
+        if isinstance(daily, dict) and daily.get("limit"):  # e.g. {"limit": 5000, "used": 0, "remaining": 5000}
+            parts.append(_("%s of %s streams left today") % (daily.get("remaining"), daily.get("limit")))
         return ", ".join(parts) or "OK"
 
     def lookup(self, hashes, services):

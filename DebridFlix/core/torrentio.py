@@ -9,7 +9,7 @@ import re
 
 from . import http
 from .i18n import _, name_languages
-from .models import Stream, build_magnet
+from .models import SCREENER, Stream, build_magnet
 
 BASE = "https://torrentio.strem.fun"
 # Torrentio sits behind Cloudflare, which rejects urllib's default agent
@@ -28,7 +28,6 @@ class TorrentioError(Exception):
     pass
 
 
-SCREENER = re.compile(r"(?<![a-z0-9])(cam|hdcam|camrip|ts|hdts|telesync|tc|telecine|r5|dvdscr|screener|scr)(?![a-z0-9])", re.I)
 
 
 def _quality(text):

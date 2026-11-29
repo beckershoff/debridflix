@@ -301,4 +301,5 @@ NL = {
     "This Usenet result has no id; search again": "Dit Usenet-resultaat heeft geen id; zoek opnieuw",
     "Easiest: tap \"Link Orion\" below and approve on the Orion page.": "Het makkelijkst: tik hieronder op \"Orion koppelen\" en keur goed op de Orion-pagina.",
     "Link Orion (QR code, no key to copy)": "Orion koppelen (QR-code, geen sleutel overtypen)",
+    "%s of %s streams left today": "nog %s van %s streams vandaag",
 }

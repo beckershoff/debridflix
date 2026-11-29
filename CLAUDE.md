@@ -120,8 +120,12 @@ opens the plugin browser; DebridFlix is the first entry.
   removed on the box and in the TV app (`row` route answers `hide: true`), never shown as an error.
 - Orion phone login (`Orion.auth_start/auth_poll`, phone page "Link Orion", Setup > YELLOW): `mode=user action=authenticate`
   -> data.code "HAN-8BH", data.direct https://auth.orionoid.com/HAN8BH (QR), interval 5, expiration; polling with `code=`
-  answers type userauthpending / userauthinvalid (seen live 2026-11-29). The APPROVED reply was not seen yet:
-  `find_user_key` looks for keyuser/token/key/user.key. Confirm with the debug log after the first real approval.
+  answers userauthpending / userauthinvalid / userauthapprove (all seen live 2026-11-29). Approve gives data.token
+  (128 chars, sent as `token`, NOT as keyuser); `mode=user action=retrieve token=...` returns data.key = the 32-char
+  user key, which is stored. That reply also has requests.streams.daily {limit, used, remaining}: the user's plan is
+  "Beginner", 5000 streams/day; one search used ~60-120 of it. Orion torrent results had NO German releases for
+  Interstellar / Avatar 2: German dubs come from Usenet only. Camera copies (Orion quality "cam*", names CAM/TS/HDTC/R5)
+  sort last in any language (`Stream.screener`).
 - Usenet (2026-11-29, user wants German dubs): `nzb_url` + `nzb_key` = any Newznab indexer (e.g. SceneNZBs). Searched in
   `find_streams` only when a provider has `usenet = True` (Premiumize). Play: box downloads the NZB, uploads it to
   Premiumize `/transfer/create` (multipart field `src`, `http.multipart`), `App.play_usenet` raises `Pending(progress)`
